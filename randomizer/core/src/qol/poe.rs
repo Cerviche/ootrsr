@@ -37,6 +37,11 @@ fn set_value(c: &mut Cont, v: i32) {
 }
 
 pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
+    patch_count(raw, 1)
+}
+
+fn patch_count(raw: &[u8], count: i32) -> Res<Vec<u8>> {
+    let target = (count - 1) * 100;
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("big poe one: the flow is not in the file"))?;
     let at: Vec<usize> = sites(f, OLD);
@@ -48,7 +53,7 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     }
     for i in at {
         if let Some(c) = f.events[i].kind.params_mut() {
-            set_value(c, NEW);
+            set_value(c, target);
         }
     }
     let out: Vec<u8> = b.write()?;
@@ -61,6 +66,10 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Out> {
     edit_zs(rf, have, FILE, patch)
+}
+
+pub fn stage_count(rf: &mut Romfs, have: Have, count: i32) -> Res<Out> {
+    edit_zs(rf, have, FILE, |raw| patch_count(raw, count))
 }
 
 #[cfg(test)]

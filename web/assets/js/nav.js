@@ -61,7 +61,10 @@ export function show() {
     );
   }
   after(id);
-  if (!again) window.scrollTo(0, 0);
+  if (!again) {
+    main.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }
 }
 
 export function start() {

@@ -102,3 +102,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Instant Big Chests adapts the quickChest event-flow rewrite from Goggles of Truth
+(Apache-2.0, src/generator/faststart.zig at e759bcb94af4).
+That source credits OotrR by Mozencaz (MIT, Copyright (c) 2026 Mozencaz),
+src/oot_rando/patching/qol_patches.py.

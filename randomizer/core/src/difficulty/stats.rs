@@ -18,14 +18,14 @@ pub fn stem<'a>(name: &'a str, dir: &str, ext: &str) -> Option<&'a str> {
 }
 
 pub fn is_enemy(stem: &str) -> bool {
-    stem.starts_with("Enemy_") || stem == "Keese"
+    stem.starts_with("Enemy_") || stem.starts_with("DungeonBoss") || stem.starts_with("MiddleBoss") || stem == "Keese"
 }
 
 pub fn is_enemy_attack(stem: &str) -> bool {
     if stem.contains("MirrorShield") {
         return false;
     }
-    stem.starts_with("Enemy_") || stem.starts_with("DungeonBoss") || stem.contains("_Bullet") || EXTRA_ATTACKERS.contains(&stem)
+    stem.starts_with("Enemy_") || stem.starts_with("DungeonBoss") || stem.starts_with("MiddleBoss") || stem.contains("_Bullet") || EXTRA_ATTACKERS.contains(&stem)
 }
 
 pub fn scaled_life(v: i32, pct: i64) -> i32 {

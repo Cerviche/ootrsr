@@ -4,6 +4,9 @@ use crate::romfs::Romfs;
 use crate::sarc;
 use crate::staging::{rewrite, Out};
 
+pub const SETTING: &str = "bag_bombs_without_bracelet";
+pub const LOGIC: &str = "bag_bombs_require_bracelet";
+
 pub const LOW: u32 = 3655598229;
 pub const NONE: u32 = 3069107721;
 pub const KEY: &str = "LiftGrade";

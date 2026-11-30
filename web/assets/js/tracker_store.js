@@ -172,7 +172,7 @@ export function save_theme(t) {
 
 export function main_paths() {
   try {
-    const v = JSON.parse(localStorage.getItem("ootrr.v1") || "null");
+    const v = JSON.parse(localStorage.getItem("ootrsr.alpha1") || "null");
     const p = v && v.paths;
     const str = (k, d) => (p && typeof p[k] === "string" ? p[k] : d);
     return { game: str("game", ""), update: str("update", ""), host: str("host", "eden") };

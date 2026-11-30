@@ -1,6 +1,6 @@
-import { $, h, fill, notice, copy, debounce } from "./dom.js";
+import { $, h, fill, notice, copy, debounce, save_text } from "./dom.js";
 import { post } from "./api.js";
-import { state, touch, on_change } from "./store.js";
+import { state, touch, on_change, settings_file, load_settings_file } from "./store.js";
 import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, clone, same, dep_text } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
 import { FIELDS, field_el, gen_line, gen_missing, page_fields } from "./config.js";
@@ -17,6 +17,11 @@ let index = [];
 let rows = [];
 let query = "";
 let gen_draw = () => {};
+
+function generate_seed() {
+  go("seed");
+  generate();
+}
 
 const ctx = {
   set(id, v) {
@@ -199,20 +204,51 @@ function stub_row(it) {
   return h("div", { class: "w off stub" }, h("div", { class: "wl" }, h("label", { class: "chk" }, h("input", { type: "checkbox", disabled: true }), h("span", null, label)), tip));
 }
 
-function config_page(id, title, sub) {
+function configuration() {
+  const fields = new Map(FIELDS.filter((field) => field.page === "config").map((field) => [field.id, field]));
+  const controls = (...ids) => ids.map((id) => field_el(fields.get(id)));
+  const status = gen_line();
+  const generate_button = h("button", { class: "btn primary setup-generate", type: "button", onclick: generate_seed }, "Generate mod");
+  gen_draw = () => {
+    status.draw();
+    generate_button.disabled = busy() || Boolean(gen_missing());
+    generate_button.textContent = busy() ? "Generating…" : "Generate mod";
+  };
+  gen_draw();
+
+  return [
+    h("header", { class: "setup-heading" },
+      h("h1", null, "Configuration"),
+      h("p", null, "Choose your game files and where to write the mod."),
+    ),
+    h("div", { class: "setup-grid" },
+      h("div", { class: "setup-paths" },
+        h("section", { class: "setup-panel", "aria-labelledby": "setup-source" },
+          h("h2", { id: "setup-source" }, "Game source"),
+          controls("host", "game"),
+        ),
+        h("section", { class: "setup-panel", "aria-labelledby": "setup-output" },
+          h("h2", { id: "setup-output" }, "Mod output"),
+          controls("mod", "name", "delete_others"),
+        ),
+      ),
+      h("section", { class: "setup-panel setup-seed", "aria-labelledby": "setup-seed" },
+        h("h2", { id: "setup-seed" }, "Seed"),
+        controls("seed", "spoiler_log", "race_seed"),
+        h("div", { class: "setup-build" }, status.el, generate_button),
+      ),
+    ),
+  ];
+}
+
+function cosmetics_page() {
   const secs = [];
-  for (const [label, fs] of page_fields(id)) {
-    const kids = fs.map((f) => field_el(f));
-    if (label === "Seed") {
-      const g = gen_line();
-      gen_draw = g.draw;
-      kids.push(g.el);
-    }
-    secs.push(section(label, kids, id === "cosmetics" && label === "Colours"));
+  for (const [label, fs] of page_fields("cosmetics")) {
+    secs.push(section(label, fs.map((field) => field_el(field)), label === "Colours"));
   }
-  const own = id === "cosmetics" ? pages.find((p) => p.id === "cosmetics") : null;
+  const own = pages.find((page) => page.id === "cosmetics");
   if (own) secs.push(...settings_secs(own).secs.filter(Boolean));
-  return [head(title), h("div", { class: "mgrid" }, secs)];
+  return [head("Cosmetics"), h("div", { class: "mgrid" }, secs)];
 }
 
 function plando_page() {
@@ -389,11 +425,7 @@ function topbar() {
   const str = h("input", { type: "text", id: "m_string", readonly: true, "aria-label": "Settings string", spellcheck: "false" });
   const copy_btn = h("button", { type: "button", class: "btn", onclick: () => live.text && copy(live.text) }, "Copy");
   const imp_btn = h("button", { type: "button", class: "btn", "aria-expanded": "false" }, "Import");
-  const gen = h("button", { type: "button", class: "btn primary", id: "m_generate" }, "Generate");
-  gen.onclick = () => {
-    go("seed");
-    generate();
-  };
+  const gen = h("button", { type: "button", class: "btn primary", id: "m_generate", onclick: generate_seed }, "Generate");
 
   const ta = h("textarea", { rows: "2", placeholder: "Paste a settings string here", "aria-label": "Settings string to import", spellcheck: "false" });
   const imp_out = h("div", { "aria-live": "polite" });
@@ -412,7 +444,24 @@ function topbar() {
     go("seed");
     show();
   };
-  const bar = h("div", { class: "importbar", hidden: true }, ta, h("div", { class: "row" }, load, seed_btn, seed_pick, h("button", { type: "button", class: "btn", onclick: () => toggle_import(false) }, "Close")), imp_out);
+  const settings_pick = h("input", { type: "file", accept: ".json,application/json", class: "hide" });
+  const settings_btn = h("button", { type: "button", class: "btn", onclick: () => settings_pick.click() }, "Load settings file");
+  settings_pick.onchange = async () => {
+    const file = settings_pick.files?.[0];
+    settings_pick.value = "";
+    if (!file) return;
+    try {
+      load_settings_file(JSON.parse(await file.text()));
+      show();
+      fill(imp_out, notice("ok", "Settings loaded."));
+    } catch (error) {
+      fill(imp_out, notice("error", error.message));
+    }
+  };
+  const save_btn = h("button", { type: "button", class: "btn", onclick: () =>
+    save_text("ootrsr-settings.json", JSON.stringify(settings_file(), null, 2)),
+  }, "Save settings file");
+  const bar = h("div", { class: "importbar", hidden: true }, ta, h("div", { class: "row" }, load, settings_btn, settings_pick, seed_btn, seed_pick, h("button", { type: "button", class: "btn", onclick: () => toggle_import(false) }, "Close")), imp_out);
   function toggle_import(open) {
     bar.hidden = !open;
     imp_btn.setAttribute("aria-expanded", String(open));
@@ -436,10 +485,13 @@ function topbar() {
 
   const box = $("#topbar");
   box.append(
-    h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
-    h("span", { id: "theme-slot" }),
-    changed_n,
-    h("div", { class: "mstring" }, str, copy_btn, imp_btn, gen),
+    h("div", { class: "mpreferences" },
+      h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
+      h("span", { id: "theme-slot" }),
+      changed_n,
+    ),
+    h("div", { class: "mstring" }, str, copy_btn),
+    h("div", { class: "mseedactions" }, imp_btn, save_btn, gen),
   );
   box.after(bar);
   top = { preset, changed_n, str, copy_btn, gen };
@@ -468,6 +520,7 @@ function draw_top() {
   const reset = $("#reset-all");
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();
+  top.gen.hidden = current_page() === "config" && !query.trim();
   top.gen.disabled = Boolean(miss) || busy();
   top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : "Generate a seed and write the mod to the mod folder";
   refresh_str();
@@ -480,8 +533,8 @@ export function start_menu() {
   set_pages(pages);
   topbar();
   sidebar();
-  register("config", screen(() => config_page("config", "Configuration", "Where you play, where the mod goes, and the seed")));
-  register("cosmetics", screen(() => config_page("cosmetics", "Cosmetics", "Changes the mod you build, never the seed")));
+  register("config", screen(configuration));
+  register("cosmetics", screen(cosmetics_page));
   register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show)]));
   register("plando", screen(plando_page));
   register("archipelago", screen(() => [head("Archipelago", "Play your seed in a multiworld with other games"), ...ap_page()]));

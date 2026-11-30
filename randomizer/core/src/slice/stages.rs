@@ -132,8 +132,10 @@ fn pouch(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     Ok(())
 }
 
-fn bomb_lift(rf: &mut Romfs, _: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    more.extend(crate::bomb_lift::stage(rf)?);
+fn bomb_lift(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.bag_bombs_without_bracelet {
+        more.extend(crate::bomb_lift::stage(rf)?);
+    }
     Ok(())
 }
 

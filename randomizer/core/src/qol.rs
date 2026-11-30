@@ -1,6 +1,7 @@
 pub mod anju;
 pub mod blocks;
 pub mod chest_anim;
+pub mod instant_chests;
 pub mod dampe_dig;
 pub mod dampe_race;
 pub mod fishing;
@@ -29,6 +30,8 @@ use crate::zs;
 pub const SKIP: &str = "skip_cutscenes";
 pub const ANJU: &str = "anju_one_cucco";
 pub const POE: &str = "big_poe_one";
+pub const ANJU_COUNT: &str = "anju_cucco_target";
+pub const POE_COUNT: &str = "big_poe_target";
 pub const NAVI: &str = "navi_return";
 pub const BUNNY: &str = "bunny_hood";
 
@@ -45,9 +48,12 @@ pub struct Opts {
     pub skip: Skip,
     pub anju: bool,
     pub poe: bool,
+    pub anju_count: u8,
+    pub poe_count: u8,
     pub navi: navi_return::Mode,
     pub bunny: bunny::Mode,
     pub big_chests: bool,
+    pub instant_chests: bool,
     pub blocks: bool,
     pub owls: bool,
     pub suns_skulls: bool,
@@ -69,16 +75,27 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health
+        self.skip != Skip::Off || self.anju_target() < 7 || self.poe_target() < 5 || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.instant_chests || self.blocks || self.owls || self.low_health
+    }
+
+    fn anju_target(&self) -> u8 {
+        if self.anju_count > 0 { self.anju_count } else if self.anju { 1 } else { 7 }
+    }
+
+    fn poe_target(&self) -> u8 {
+        if self.poe_count > 0 { self.poe_count } else if self.poe { 1 } else { 5 }
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
         let mut out: Vec<(&'static str, &'static str)> = Vec::new();
-        if self.anju {
-            out.push((anju::LOGIC_KEY, "1"));
+        const COUNTS: [&str; 7] = ["1", "2", "3", "4", "5", "6", "7"];
+        let anju = self.anju_target();
+        let poe = self.poe_target();
+        if anju < 7 {
+            out.push((anju::LOGIC_KEY, COUNTS[usize::from(anju - 1)]));
         }
-        if self.poe {
-            out.push((poe::LOGIC_KEY, "1"));
+        if poe < 5 {
+            out.push((poe::LOGIC_KEY, COUNTS[usize::from(poe - 1)]));
         }
         if self.suns_skulls {
             out.push((night_skulls::LOGIC_SUNS, "true"));
@@ -99,11 +116,11 @@ impl Opts {
             Skip::Story => out.push(skip::NOTE_STORY.to_string()),
             Skip::All => out.push(skip::NOTE_ALL.to_string()),
         }
-        if self.anju {
-            out.push(anju::NOTE.to_string());
+        if self.anju_target() < 7 {
+            out.push(format!("Anju requires {} cuccos.", self.anju_target()));
         }
-        if self.poe {
-            out.push(poe::NOTE.to_string());
+        if self.poe_target() < 5 {
+            out.push(format!("The Ghost Shop's first reward requires {} Big Poes. The later reward still requires ten.", self.poe_target()));
         }
         match self.navi {
             navi_return::Mode::Off => {}
@@ -181,7 +198,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let anju: bool = flag(ANJU);
     let poe: bool = flag(POE);
-    let big_chests: bool = flag(chest_anim::SETTING);
+    let instant_chests = flag(instant_chests::SETTING);
+    let big_chests: bool = flag(chest_anim::SETTING) && !instant_chests;
     let blocks: bool = flag(blocks::SETTING);
     let owls: bool = flag(owl::SETTING);
     let suns_skulls: bool = flag(night_skulls::SUNS);
@@ -219,7 +237,16 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle, low_health }
+    let mut count = |id, max| match s.int(id) {
+        Ok(value) => value.clamp(0, max) as u8,
+        Err(error) => {
+            bad.push(error.to_string());
+            0
+        }
+    };
+    let anju_count = count(ANJU_COUNT, 7);
+    let poe_count = count(POE_COUNT, 5);
+    Opts { skip, anju, poe, anju_count, poe_count, navi, bunny, big_chests, instant_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle, low_health }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -275,15 +302,17 @@ pub fn edit_zs(rf: &mut Romfs, have: Have, path: &str, f: impl FnOnce(&[u8]) -> 
 pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     outs.extend(skip::stage(rf, o.skip, have)?);
-    if o.anju {
-        outs.push(anju::stage(rf, have)?);
+    if o.anju_target() < 7 {
+        outs.push(anju::stage_count(rf, have, i32::from(o.anju_target()))?);
     }
-    if o.poe {
-        outs.push(poe::stage(rf, have)?);
+    if o.poe_target() < 5 {
+        outs.push(poe::stage_count(rf, have, i32::from(o.poe_target()))?);
     }
     outs.extend(navi_return::stage(rf, o.navi, have)?);
     outs.extend(bunny::stage(rf, o.bunny, have)?);
-    if o.big_chests {
+    if o.instant_chests {
+        outs.push(instant_chests::stage(rf, have)?);
+    } else if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);
     }
     if o.blocks {

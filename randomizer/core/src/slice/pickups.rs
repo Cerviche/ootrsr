@@ -15,15 +15,16 @@ use crate::slice::support::Plan;
 use crate::world::{LocId, World};
 
 pub const SETTING: &str = "shuffle_freestanding_items";
+pub const RUPEES: &str = "shuffle_freestanding_rupees";
 
 pub const HELD: [(&str, bool); 2] = [
     ("HF Rocks Near Cow Grotto Chest", false),
     ("GV Ledge Chest Near Octorok Grotto", false),
 ];
 
-pub const PIECES_NOTE: &str = "Freestanding heart pieces and Ruto's Letter are shuffled. Heart pieces on the ground swap their actor for another world pickup, and two heart piece chests join the chest pool. Rupees and recovery hearts on the ground keep their items. Rupees, heart pieces, the two shields, the other world pickups the game ships except the Gold Skulltula Token and Fire Arrows, and every item with a built pickup pack can lie on the ground.";
+pub const PIECES_NOTE: &str = "Freestanding heart pieces and Ruto's Letter are shuffled. Heart pieces on the ground swap their actor for another world pickup, and two heart piece chests join the chest pool. Recovery hearts on the ground keep their items. Rupees have a separate shuffle setting. Rupees, heart pieces, the two shields, the other world pickups the game ships except the Gold Skulltula Token and Fire Arrows, and every item with a built pickup pack can lie on the ground.";
 
-pub const NOTE: &str = "Freestanding items are shuffled. Heart pieces, rupees and recovery hearts on the ground swap their actor for another world pickup, and two heart piece chests join the chest pool. Rupees, recovery hearts, heart pieces, the two shields, the other world pickups the game ships except the Gold Skulltula Token and Fire Arrows, and every item with a built pickup pack can lie on the ground.";
+pub const NOTE: &str = "Freestanding items are shuffled. Heart pieces and other non-rupee items on the ground swap their actor for another world pickup, and two heart piece chests join the chest pool. Rupees, recovery hearts, heart pieces, the two shields, the other world pickups the game ships except the Gold Skulltula Token and Fire Arrows, and every item with a built pickup pack can lie on the ground.";
 
 pub const WORLD_ONLY: [&str; 1] = ["Recovery Heart"];
 
@@ -257,7 +258,7 @@ fn count(left: &mut BM<String, usize>, why: &str) {
 }
 
 pub fn select(d: &Data, w: &World, p: &Plan, free: &mut Vec<LocId>, left: &mut BM<String, usize>, flow: &mut usize) {
-    if !p.world.on() {
+    if !p.world.on() && !p.freestanding_rupees {
         return;
     }
     let mut names: Vec<&Loc> = d.cat.locs.iter().filter(|l| is_world(l) || is_held(&l.name)).collect();
@@ -269,13 +270,16 @@ pub fn select(d: &Data, w: &World, p: &Plan, free: &mut Vec<LocId>, left: &mut B
             continue;
         };
         let dungeon: bool = w.regions[w.locs[x].region].dungeon.is_some();
+        let rupee = d.vanilla_of(&l.name).and_then(ground_actor).is_some_and(|actor| actor.starts_with("Obj_Rupee_"));
         if is_key_spot(l) {
-            if !p.keys_roam() {
+            let ring = crate::slice::key_rings::RINGS.iter()
+                .any(|ring| crate::slice::key_rings::selected(p, ring) && d.vanilla_of(&l.name) == Some(ring.key));
+            if !p.keys_roam() && !ring && p.keys.small != crate::slice::support::Keep::Start {
                 count(left, "small keys do not roam");
             } else {
                 free.push(x);
             }
-        } else if !p.world.covers(l, dungeon) {
+        } else if (rupee && !p.freestanding_rupees) || (!rupee && !p.world.covers(l, dungeon)) {
             count(left, "freestanding item shuffle does not cover its kind");
         } else if held(&l.name) == Some(true) && !d.event_ok(&l.name) {
             count(left, "chest runs a story event that can grant its own item");
@@ -609,6 +613,26 @@ mod tests {
             }
         }
         assert_eq!(moved, [true, true]);
+    }
+
+    #[test]
+    fn freestanding_rupees_have_an_independent_pool_switch() {
+        let data = Data::load().unwrap();
+        let mut settings = Settings::default();
+        settings.set(RUPEES, Value::Bool(true)).unwrap();
+        let enabled = plan(&settings).unwrap();
+        let world = crate::slice::logic::world_with(&data, &enabled.logic()).unwrap();
+        let rupees: Vec<LocId> = crate::spots::free::locs().unwrap().into_iter()
+            .filter(|loc| ground_actor(&loc.vanilla).is_some_and(|actor| actor.starts_with("Obj_Rupee_")))
+            .map(|loc| world.loc(&loc.name).unwrap())
+            .collect();
+        let selected = crate::slice::pick::pick(&data, &world, &enabled).free;
+        assert!(rupees.iter().any(|loc| selected.contains(loc)));
+        settings.set(SETTING, Value::s("all")).unwrap();
+        settings.set(RUPEES, Value::Bool(false)).unwrap();
+        let disabled = plan(&settings).unwrap();
+        let selected = crate::slice::pick::pick(&data, &world, &disabled).free;
+        assert!(rupees.iter().all(|loc| !selected.contains(loc)));
     }
 
     #[test]

@@ -77,6 +77,7 @@ pub struct Rewards {
     pub scrub_prices: crate::scrub_prices::Mode,
     pub scrub_hint: bool,
     pub merchant_prices: crate::scrub_prices::Mode,
+    pub great_fairies: bool,
     pub fairy_prices: crate::scrub_prices::Mode,
 }
 
@@ -136,6 +137,7 @@ impl Rewards {
             scrub_prices: crate::scrub_prices::Mode::Vanilla,
             scrub_hint: false,
             merchant_prices: crate::scrub_prices::Mode::Vanilla,
+            great_fairies: toggle(s, "shuffle_great_fairies", bad),
             fairy_prices: crate::scrub_prices::Mode::Vanilla,
         }
     }

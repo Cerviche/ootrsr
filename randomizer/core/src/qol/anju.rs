@@ -41,6 +41,11 @@ fn counts_a_bool_array(a: &Ainb, i: usize) -> bool {
 }
 
 pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
+    patch_count(raw, 1)
+}
+
+fn patch_count(raw: &[u8], count: i32) -> Res<Vec<u8>> {
+    let target = count;
     let mut a: Ainb = Ainb::parse(raw)?;
     let h: Vec<(usize, usize)> = hits(&a);
     let [(i, g)] = h.as_slice() else {
@@ -49,10 +54,10 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     if !counts_a_bool_array(&a, *i) {
         return Err(Error::Format("anju one cucco: the compare node does not read the bool counter"));
     }
-    a.set_in_val(0, *g, &NEW.to_le_bytes())?;
+    a.set_in_val(0, *g, &target.to_le_bytes())?;
     let out: Vec<u8> = a.write()?;
     let b: Ainb = Ainb::parse(&out)?;
-    if !hits(&b).is_empty() || b.in_s32(*i, INPUT) != Some(NEW) {
+    if !hits(&b).is_empty() || b.in_s32(*i, INPUT) != Some(target) {
         return Err(Error::Format("anju one cucco: the written module does not read back"));
     }
     Ok(out)
@@ -60,6 +65,10 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn stage(rf: &Romfs, have: Have) -> Res<Out> {
     edit_plain(rf, have, FILE, patch)
+}
+
+pub fn stage_count(rf: &Romfs, have: Have, count: i32) -> Res<Out> {
+    edit_plain(rf, have, FILE, |raw| patch_count(raw, count))
 }
 
 #[cfg(test)]

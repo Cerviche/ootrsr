@@ -33,7 +33,7 @@ impl<'a> Search<'a> {
             dirty: false,
         };
         for (i, c) in &w.start {
-            s.cnt[*i] += *c;
+            s.add(*i, *c);
         }
         for a in 0..2 {
             s.reach(a, w.root, None);
@@ -47,6 +47,9 @@ impl<'a> Search<'a> {
 
     pub fn add(&mut self, i: ItemId, n: u32) {
         self.cnt[i] += n;
+        if let Some(&(granted, count)) = self.w.item_grants.get(&i) {
+            self.add(granted, count * n);
+        }
         self.dirty = true;
         let w: &World = self.w;
         for s in &w.users[i] {
@@ -59,6 +62,9 @@ impl<'a> Search<'a> {
     pub fn remove(&mut self, i: ItemId) {
         if self.cnt[i] > 0 {
             self.cnt[i] -= 1;
+            if let Some(&(granted, count)) = self.w.item_grants.get(&i) {
+                self.cnt[granted] -= count;
+            }
         }
     }
 

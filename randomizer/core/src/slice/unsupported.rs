@@ -1,8 +1,7 @@
 use crate::settings::Settings;
 use crate::slice::support::show;
 
-pub(crate) const UNCHANGED: [&str; 19] = [
-    "logic_rules",
+pub(crate) const UNCHANGED: [&str; 18] = [
     "starting_age",
     "bridge",
     "bridge_stones",

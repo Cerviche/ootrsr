@@ -13,6 +13,9 @@ pub const JUNK: &str = "Rupee (1)";
 
 fn gone_kinds(p: &Plan) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
+    if p.keys.small == Keep::Start {
+        out.push("SmallKey");
+    }
     if p.keys.map == Keep::Start {
         out.extend(["Map", "Compass"]);
     }
@@ -26,7 +29,7 @@ fn gone_kinds(p: &Plan) -> Vec<&'static str> {
 }
 
 pub fn active(p: &Plan) -> bool {
-    p.fire_loop_open() || p.open.beans || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
+    !p.key_rings.is_empty() || p.fire_loop_open() || p.open.beans || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
 }
 
 fn kind_of<'a>(d: &'a Data, w: &World, it: ItemId) -> &'a str {
@@ -91,8 +94,8 @@ fn strip_one(c: &Ctx, t: &Take, base: &mut Placement, notes: &mut Vec<String>) -
 }
 
 pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
-    if item == JUNK
-        && let Some(a) = d.item(JUNK).and_then(|i| i.actor.clone())
+    if (item == JUNK || crate::slice::key_rings::by_name(item).is_some())
+        && let Some(a) = d.item(item).and_then(|i| i.actor.clone())
     {
         while acts.len() < want {
             acts.push(a.clone());
@@ -123,9 +126,10 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
             }
         }
         if n > 0 {
-            notes.push(format!("{n} removed dungeon items (Maps, Compasses or Boss Keys whose setting is Removed or Start with) were taken out of the shuffled locations and replaced by {JUNK}."));
+            notes.push(format!("{n} removed dungeon items whose setting is Removed or Start With were taken out of the shuffled locations and replaced by {JUNK}."));
         }
     }
+    crate::slice::key_rings::collapse(w, p, free, &mut out, junk)?;
     if p.fire_loop_open() {
         spare_fire_key(w, free, &mut out, junk, &mut notes);
     }

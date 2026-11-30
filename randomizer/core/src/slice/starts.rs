@@ -14,6 +14,12 @@ pub fn add(d: &Data, p: &Plan, w: &mut World, seed: &str) -> Res<()> {
         let i: ItemId = w.item(name).ok_or_else(|| E::Msg(format!("{name} is not in the logic item list")))?;
         w.start.push((i, 1));
     }
+    if p.keys.small == crate::slice::support::Keep::Start {
+        for (dungeon, count) in crate::slice::dungeon_items::small_key_counts(d, w)? {
+            let id = w.item(dungeon.key).ok_or_else(|| E::Msg(format!("{} is not in the logic item list", dungeon.key)))?;
+            w.start.push((id, count));
+        }
+    }
     for name in crate::slice::dungeon_items::start_items(d, p) {
         let i: ItemId = w.item(&name).ok_or_else(|| E::Msg(format!("{name} is not in the logic item list")))?;
         w.start.push((i, 1));
@@ -61,6 +67,9 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
         let pk: crate::slice::pick::Pick = crate::slice::pick::pick(d, &w, &p);
         place = crate::start_items::pool::base(d, &w, &p, &place, &pk.free)?.0;
     }
+    let sources = seed.placements.keys().map(String::as_str).collect::<Vec<_>>();
+    let rings = crate::slice::key_rings::counts(d, &p, &sources)?;
+    crate::slice::key_rings::configure(&mut w, &rings)?;
     for (loc, item) in &seed.placements {
         let (Some(l), Some(i)) = (w.loc(loc), w.item(item)) else {
             continue;

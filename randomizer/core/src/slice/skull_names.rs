@@ -103,7 +103,7 @@ pub fn hashes(d: &Data, name: &str) -> Vec<u64> {
 }
 
 pub fn verdict(m: Mode, name: &str) -> Option<Option<String>> {
-    if m != Mode::Matched {
+    if !m.pooled() {
         return None;
     }
     shared()?.spot(name)?;

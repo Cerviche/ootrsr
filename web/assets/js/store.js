@@ -1,7 +1,7 @@
 import { defaults, sanitize } from "./rules.js";
 
-const KEY = "ootrr.v1";
-const RKEY = "ootrr.result";
+const KEY = "ootrsr.alpha1";
+const RKEY = "ootrsr.alpha1.result";
 
 export const state = {
   schema: null,
@@ -9,7 +9,7 @@ export const state = {
   vals: {},
   seed: "",
   plando: [],
-  paths: { game: "", update: "", mod: "", name: "My Seed", host: "eden" },
+  paths: { game: "", update: "", mod: "", name: "My Seed", host: "longshot" },
   include_update: false,
   cosmetic: { music: "off", sfx: "off", seed: "", title: true, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
@@ -86,6 +86,46 @@ export function restore(schema) {
   const r = take(sessionStorage, RKEY);
   if (r && typeof r.seed_text === "string") state.result = r;
   if (!state.vals) state.vals = defaults(schema);
+}
+
+export function settings_file() {
+  const { vals, seed, plando, cosmetic, hide_spoiler, spoiler_log, race_seed } = state;
+  return { format: "ootrsr-settings", version: 1, vals, seed, plando, cosmetic, hide_spoiler, spoiler_log, race_seed };
+}
+
+export function load_settings_file(file) {
+  if (file?.format !== "ootrsr-settings" || file.version !== 1 || !file.vals || typeof file.vals !== "object" || Array.isArray(file.vals)) {
+    throw new Error("Choose a supported randomiser settings file.");
+  }
+  const vals = sanitize(state.schema, file.vals);
+  for (const setting of state.schema.settings) {
+    if (setting.legacy || !Object.hasOwn(file.vals, setting.id)) continue;
+    if (JSON.stringify(vals[setting.id]) !== JSON.stringify(file.vals[setting.id])) {
+      throw new Error(`Invalid saved value for ${setting.id}.`);
+    }
+  }
+  state.vals = vals;
+  if (typeof file.seed === "string") state.seed = file.seed.slice(0, 100);
+  if (Array.isArray(file.plando)) {
+    state.plando = file.plando
+      .filter((p) => p && typeof p.location === "string" && typeof p.item === "string")
+      .slice(0, 200)
+      .map(({ location, item }) => ({ location: location.slice(0, 120), item: item.slice(0, 120) }));
+  }
+  for (const key of ["hide_spoiler", "spoiler_log", "race_seed"]) {
+    if (typeof file[key] === "boolean") state[key] = file[key];
+  }
+  const cos = file.cosmetic;
+  if (cos && typeof cos === "object") {
+    state.cosmetic.parts = {};
+    state.cosmetic.locks = {};
+    if (["off", "grouped", "anywhere", "none"].includes(cos.music)) state.cosmetic.music = cos.music;
+    if (["off", "grouped", "anywhere"].includes(cos.sfx)) state.cosmetic.sfx = cos.sfx;
+    if (typeof cos.seed === "string") state.cosmetic.seed = cos.seed.slice(0, 64);
+    if (typeof cos.title === "boolean") state.cosmetic.title = cos.title;
+    restore_colors(cos);
+  }
+  touch();
 }
 
 export function color_groups() {

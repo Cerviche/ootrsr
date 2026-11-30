@@ -136,6 +136,13 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
     }
     let mut flow: usize = 0;
     for l in &d.flow.locs {
+        if l.cat == "great_fairy" && !p.rewards.great_fairies {
+            continue;
+        }
+        let house = crate::slice::skulls::HOUSE_REWARDS.iter().position(|(name, _)| *name == l.name);
+        if house.is_some_and(|index| !p.skull_house[index]) {
+            continue;
+        }
         let ex: bool = excluded(p, &l.name);
         if !p.rewards.on && !ex {
             continue;

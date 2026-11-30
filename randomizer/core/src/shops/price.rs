@@ -42,6 +42,7 @@ pub fn draw(o: &Opts, rng: &mut Rng) -> i32 {
     let (lo, hi): (i32, i32) = bounds(o);
     match o.prices {
         Prices::Affordable => AFFORDABLE,
+        Prices::Fixed(price) => price,
         Prices::Weighted => {
             let a: i32 = uniform(rng, lo, hi);
             let b: i32 = uniform(rng, lo, hi);

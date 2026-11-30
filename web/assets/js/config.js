@@ -17,6 +17,7 @@ export function gen_missing() {
   if (!state.paths.game.trim()) miss.push("the extracted game folder");
   else if (update_needed() && !state.paths.update.trim()) miss.push("the v1.1.1 update folder");
   if (!state.paths.mod.trim()) miss.push("the mod folder");
+  if (!name_ok(state.paths.name)) miss.push("a valid mod name");
   return miss.join(" and ");
 }
 
@@ -34,7 +35,7 @@ export function mod_target() {
   const base = state.paths.mod.trim();
   if (!base || !state.info) return "";
   const sep = state.info.sep;
-  const flat = ["hookshot", "nx2navi"].includes(state.paths.host);
+  const flat = ["hookshot", "longshot", "nx2navi"].includes(state.paths.host);
   const mid = flat ? "" : `${state.info.title_id}${sep}`;
   return `${base}${base.endsWith(sep) ? "" : sep}${mid}${state.paths.name}`;
 }
@@ -200,7 +201,7 @@ export function field_el(f, terms = []) {
   const p = state.paths;
   const cos = state.cosmetic;
   if (f.id === "host") {
-    return row(f, terms, select("host", HOSTS, p.host || "eden", (v) => {
+    return row(f, terms, select("host", HOSTS, p.host || "longshot", (v) => {
       p.host = v;
       touch();
     }));
@@ -270,9 +271,7 @@ export function field_el(f, terms = []) {
     const out = h("div", { class: "hint", "aria-live": "polite" });
     const inp = h("input", { type: "text", id: "f_name", value: p.name, spellcheck: "false", autocomplete: "off", maxlength: "64" });
     const show = () => {
-      if (!name_ok(p.name)) return fill(out, h("span", { class: "mark bad" }, "Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
-      const t = mod_target();
-      fill(out, t ? `The mod will go to ${t}` : "");
+      fill(out, name_ok(p.name) ? "" : h("span", { class: "mark bad" }, "Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
     };
     inp.addEventListener("input", () => {
       p.name = inp.value;
@@ -338,13 +337,19 @@ export function field_el(f, terms = []) {
 }
 
 export function gen_line() {
-  const line = h("p", { class: "genline", "aria-live": "polite" });
+  const line = h("div", { class: "genline", "aria-live": "polite" });
   const draw = () => {
     const miss = gen_missing();
     line.classList.toggle("ready", !miss);
-    line.textContent = miss
-      ? `Fill in ${miss}, then use Generate at the top right.`
-      : `Generate, at the top right, writes the mod to ${mod_target()}${state.race_seed ? ", a race seed with no spoiler log, with the race file Seed.ootrr beside it" : state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr beside it" : ""}.`;
+    if (miss) {
+      fill(line, `Required: ${miss}.`);
+      return;
+    }
+    fill(line,
+      h("span", { class: "setup-output-label" }, "Output folder"),
+      h("code", null, mod_target()),
+      state.race_seed ? h("span", null, "Race seed · no spoiler log") : null,
+    );
   };
   draw();
   return { el: line, draw };

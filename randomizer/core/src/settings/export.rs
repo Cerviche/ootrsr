@@ -142,7 +142,7 @@ mod tests {
             .filter(|s| s.get("unsupported").and_then(|x| x.as_bool()) == Some(true))
             .filter_map(|s| s.get("id").and_then(|x| x.as_str()))
             .collect();
-        for id in ["bridge_stones", "ganon_bosskey_medallions", "triforce_hunt", "logic_rules"] {
+        for id in ["bridge_stones", "ganon_bosskey_medallions", "triforce_hunt"] {
             assert!(marked.contains(&id), "{id}");
         }
         // The bridge applies Vanilla and Dungeon rewards (crate::rainbow_bridge).

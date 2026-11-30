@@ -27,6 +27,7 @@ pub mod generate;
 pub mod held_chests;
 pub mod trap_chests;
 pub mod key_spots;
+pub mod key_rings;
 pub mod logic;
 pub mod map_passes;
 pub mod minigame_logic;

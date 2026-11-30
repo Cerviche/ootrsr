@@ -25,7 +25,7 @@
     # without editing all logic files.
     # "Bow": "'Bow'",
     # "Slingshot": "'Slingshot'",
-    "Bombs": "Bomb_Bag",
+    "Bombs": "Bomb_Bag and (not bag_bombs_require_bracelet or Progressive_Strength_Upgrade)",
     "Deku_Shield": "'Deku Shield' or Buy_Deku_Shield or Deku_Shield_Drop",
     "Hylian_Shield": "'Hylian Shield' or Buy_Hylian_Shield",
     "Nuts": "Buy_Deku_Nut_5 or Buy_Deku_Nut_10 or Deku_Nut_Drop",

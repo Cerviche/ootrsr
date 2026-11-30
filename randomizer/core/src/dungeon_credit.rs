@@ -215,8 +215,17 @@ pub fn talk(id: String) -> Cont {
 }
 
 pub fn credit(f: &mut Flow, d: &str) -> Res<()> {
+    credit_impl(f, d, d, 1, false)
+}
+
+pub(crate) fn credit_count(f: &mut Flow, dungeon: &str, route: &str, count: i32) -> Res<()> {
+    crate::qol::chest_anim::clone_ring_success(f)?;
+    credit_impl(f, dungeon, route, count, true)
+}
+
+fn credit_impl(f: &mut Flow, d: &str, route: &str, count: i32, ring: bool) -> Res<()> {
     let d: &str = dungeon(d)?;
-    let name: String = entry_name(d);
+    let name: String = entry_name(route);
     if f.entries.iter().any(|e| e.name == name) {
         return Ok(());
     }
@@ -231,11 +240,23 @@ pub fn credit(f: &mut Flow, d: &str) -> Res<()> {
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
     let at: u16 = idx(f.events.len())?;
     let last: u16 = idx(f.events.len() + 3)?;
-    push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })?;
-    push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
+    let add_keys = |member| {
+        let mut params = add_int(flag(d, member));
+        if let Some((_, value)) = params.items.iter_mut().find(|(key, _)| key == "Value") {
+            *value = Val::Int(count);
+        }
+        Some(params)
+    };
+    push(f, Kind::Action { next: at + 1, actor: a, act: add, params: add_keys("SmallKeyNum") })?;
+    push(f, Kind::Action { next: at + 2, actor: a, act: add, params: add_keys("SmallKeyTotalNum") })?;
     push(f, Kind::Action { next: last, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetSmallKeyOnce"))) })?;
-    push(f, give(last + 1))?;
-    push(f, Kind::Action { next: NONE, actor: t, act: say, params: Some(talk(dungeon_text::message_id(d))) })?;
+    let mut get = give(last + 1);
+    if ring && let Kind::Sub { entry, .. } = &mut get {
+        *entry = format!("{}{ROOT_ENTRY}", crate::qol::chest_anim::RING_PREFIX);
+    }
+    push(f, get)?;
+    let label = if ring { route } else { d };
+    push(f, Kind::Action { next: NONE, actor: t, act: say, params: Some(talk(dungeon_text::message_id(label))) })?;
     f.entries.push(Entry { name, subs: vec![last], vars: Vec::new(), main: at, pad });
     Ok(())
 }

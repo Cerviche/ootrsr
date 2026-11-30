@@ -16,6 +16,15 @@ use crate::world::{LocId, Placement, World};
 pub const SKULLS_JSON: &str = include_str!("../../../../data/skulltulas.json");
 pub const SETTING: &str = "shuffle_skulltulas";
 pub const KIND: &str = "gs";
+
+pub const HOUSE_REWARDS: [(&str, &str); 6] = [
+    ("Kak 10 Gold Skulltula Reward", "shuffle_skull_house_10"),
+    ("Kak 20 Gold Skulltula Reward", "shuffle_skull_house_20"),
+    ("Kak 30 Gold Skulltula Reward", "shuffle_skull_house_30"),
+    ("Kak 40 Gold Skulltula Reward", "shuffle_skull_house_40"),
+    ("Kak 50 Gold Skulltula Reward", "shuffle_skull_house_50"),
+    ("Kak 100 Gold Skulltula Reward", "shuffle_skull_house_100"),
+];
 pub const TOKEN: &str = "Gold Skulltula Token";
 pub const NOTE: &str = "Gold Skulltulas are shuffled. A skulltula drops its new item instead of the token. The item shows the get window when it is picked up and only then is the skulltula saved, so an item that is left behind comes back with its skulltula on the next visit.";
 
@@ -24,6 +33,14 @@ pub enum Mode {
     Off,
     Pinned,
     Matched,
+    Dungeons,
+    Overworld,
+}
+
+impl Mode {
+    pub fn pooled(self) -> bool {
+        matches!(self, Self::Matched | Self::Dungeons | Self::Overworld)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +78,8 @@ pub fn mode(s: &Settings, bad: &mut Vec<String>) -> Mode {
         Ok("off") => Mode::Off,
         Ok("pinned") => Mode::Pinned,
         Ok("matched") => Mode::Matched,
+        Ok("dungeons") => Mode::Dungeons,
+        Ok("overworld") => Mode::Overworld,
         Ok(v) => {
             bad.push(format!("{SETTING} is {v}, which is not a known choice"));
             Mode::Off
@@ -125,10 +144,15 @@ fn gate(w: &World, p: &Plan, name: &str) -> Option<String> {
     if p.skulls == Mode::Off {
         return Some("skulltula shuffle is off".to_string());
     }
-    if w.loc(name).is_none() {
+    let Some(id) = w.loc(name) else {
         return Some("location is not in the logic world".to_string());
+    };
+    let dungeon = w.regions[w.locs[id].region].dungeon.is_some();
+    match (p.skulls, dungeon) {
+        (Mode::Dungeons, false) => Some("outside the dungeon Tokensanity scope".to_string()),
+        (Mode::Overworld, true) => Some("outside the overworld Tokensanity scope".to_string()),
+        _ => None,
     }
-    None
 }
 
 pub fn why_extra(w: &World, p: &Plan, name: &str) -> Option<String> {
@@ -189,7 +213,7 @@ pub fn pick(d: &Data, w: &World, p: &Plan, left: &mut BM<String, usize>) -> (Vec
             Some(m) => *left.entry(m).or_insert(0) += 1,
         }
     }
-    if p.skulls == Mode::Matched {
+    if p.skulls.pooled() {
         for name in crate::slice::skull_names::extra(d) {
             n += 1;
             match why_extra(w, p, name) {
@@ -262,7 +286,7 @@ pub fn spoiler_with(d: &Data, w: &World, p: &Plan, free: &[LocId], got: &Placeme
         }
         let reason: String = match (cat.get(n), t.as_ref()) {
             (Some(c), Some(t)) => why(d, w, p, t, c).unwrap_or_else(|| "not picked".to_string()),
-            (None, _) if p.skulls == Mode::Matched && crate::slice::skull_names::listed(n) => why_extra(w, p, n).unwrap_or_else(|| "not picked".to_string()),
+            (None, _) if p.skulls.pooled() && crate::slice::skull_names::listed(n) => why_extra(w, p, n).unwrap_or_else(|| "not picked".to_string()),
             (None, _) => "no remake actor is matched to it".to_string(),
             (Some(_), None) => "skulltula data is broken".to_string(),
         };

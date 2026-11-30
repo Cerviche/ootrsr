@@ -10,7 +10,7 @@ use crate::rng::Rng;
 use crate::settings::Settings;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
-use crate::slice::fill::{changed, fill_ordered, vanilla_place, SWITCH};
+use crate::slice::fill::{changed, fill_ordered, vanilla_place, PlacementLogic, SWITCH};
 use crate::slice::logic::world_with;
 use crate::slice::pick::{pick, scoped, Pick};
 use crate::slice::pickups as pu;
@@ -108,6 +108,9 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     let Some(i) = d.item(&w.items.names[it]) else {
         return false;
     };
+    if let Some(ring) = crate::slice::key_rings::by_name(&i.name) {
+        return crate::slice::key_rings::allowed(d, w, p, ring, l) && (p.songs != Songs::Own || !d.song_ok(name));
+    }
     if !buildable(d, w, p, it, l) {
         return false;
     }
@@ -139,15 +142,8 @@ fn item_name(w: &World, v: &Placement, l: LocId) -> String {
 
 type Steps = Vec<Vec<(String, String)>>;
 
-fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, traps: &BM<String, String>) -> Res<(String, Steps)> {
-    let sp: Spoiler = playthrough(w, got)?;
-    let steps: Steps = sp
-        .spheres
-        .iter()
-        .map(|sphere| sphere.iter().map(|(l, i)| (w.locs[*l].name.clone(), w.items.names[*i].clone())).collect())
-        .collect();
-    let mut out: String = String::new();
-    out.push_str(crate::spoiler::LEGEND);
+fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, traps: &BM<String, String>, logic: PlacementLogic) -> Res<(String, Steps)> {
+    let mut out = String::new();
     let _ = writeln!(out, "Randomized chests");
     for l in &pk.free {
         let name: &str = &w.locs[*l].name;
@@ -155,6 +151,15 @@ fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, trap
         let item: &str = traps.get(name).map(|t| t.as_str()).unwrap_or_else(|| crate::spoiler::shown(&held));
         let _ = writeln!(out, "  {name}: {item} (vanilla {})", crate::spoiler::shown(&item_name(w, vanilla, *l)));
     }
+    if logic == PlacementLogic::None {
+        let _ = writeln!(out, "Playthrough unavailable in No Logic mode.");
+        return Ok((out, Vec::new()));
+    }
+    let sp: Spoiler = playthrough(w, got)?;
+    out.insert_str(0, crate::spoiler::LEGEND);
+    let steps: Steps = sp.spheres.iter().map(|sphere| {
+        sphere.iter().map(|(l, i)| (w.locs[*l].name.clone(), w.items.names[*i].clone())).collect()
+    }).collect();
     let _ = writeln!(out, "Playthrough, {} required locations in {} spheres", sp.required.len(), sp.spheres.len());
     for (n, sphere) in sp.spheres.iter().enumerate() {
         let _ = writeln!(out, "Sphere {}", n + 1);
@@ -298,6 +303,12 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
         l.add_free(&w, &mut pk.free)?;
     }
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &vanilla, &pk.free)?;
+    let locations = pk.free.iter().map(|id| w.locs[*id].name.as_str()).collect::<Vec<_>>();
+    let rings = crate::slice::key_rings::counts(d, &p, &locations)?;
+    crate::slice::key_rings::configure(&mut w, &rings)?;
+    for (ring, count) in &rings {
+        p.notes.push(format!("{} combines {count} shuffled small keys.", ring.name));
+    }
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
         p.notes.retain(|n| !pu::is_note(n));
     }
@@ -328,7 +339,13 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         seed
     };
     let watch: Watch = Watch::new(o.limit, o.live.clone());
+    let logic = match s.text("logic_rules")? {
+        "no_logic" => PlacementLogic::None,
+        "reachable" => PlacementLogic::Reachable,
+        _ => PlacementLogic::Beatable,
+    };
     let Prep { p, mut lay, owned, w, vanilla, pk, gates, base } = prepare(d, s, seed, &o.plando)?;
+    let required: Vec<LocId> = pk.free.iter().copied().filter(|l| !p.excluded.contains(&w.locs[*l].name)).collect();
     let d: &Data = owned.as_ref().unwrap_or(d);
     let seen: Vec<Cell<u8>> = vec![Cell::new(0); w.items.len() * w.locs.len()];
     let ok = |it: ItemId, l: LocId| {
@@ -387,16 +404,16 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         let r: Option<&dyn Fn(LocId) -> usize> = if caps.is_empty() { None } else { Some(&rank) };
         let mut sr: Rng = Rng::from_text(&format!("{seed} songs first{}{}", if careful { " careful" } else { "" }, if reach { " reach" } else { "" }));
         let mut fixed: Vec<(LocId, ItemId)> = plan.clone();
-        if p.songs == Songs::Anywhere {
+        if logic != PlacementLogic::None && p.songs == Songs::Anywhere {
             fixed.extend(crate::slice::song_spots::first_with(d, &w, &base, &pk.free, &plan, ok, &mut sr, careful)?);
         }
         let mut keep: Vec<LocId> = fixed.iter().map(|x| x.0).collect();
         let mut n: u32 = 0;
         let mut redo: u32 = 0;
         loop {
-            let quick: bool = p.songs == Songs::Anywhere && redo + 1 < crate::slice::song_spots::TRIES;
+            let quick: bool = logic != PlacementLogic::None && p.songs == Songs::Anywhere && redo + 1 < crate::slice::song_spots::TRIES;
             let (tries, switch): (u32, u32) = if quick { (o.tries.min(crate::slice::song_spots::QUICK_TRIES), o.switch.min(crate::slice::song_spots::QUICK_SWITCH)) } else { (o.tries, o.switch) };
-            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none(), r, reach, switch, &watch) {
+            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none(), r, reach, switch, &watch, logic, &required) {
                 Ok(g) => g,
                 // A run out of time (or cancelled) stops here with that message, not a retry's.
                 Err(_) if quick && watch.check().is_ok() => {
@@ -411,11 +428,13 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             if crate::slice::tier_order::fits(d, &w, &g, &pk.free)? {
                 return Ok(g);
             }
-            if fix {
+            if fix && logic != PlacementLogic::None {
                 let mut fr: Rng = Rng::from_text(&format!("{seed} tier repair {n}"));
                 let c: crate::slice::tier_fix::Ctx = crate::slice::tier_fix::Ctx { d, w: &w, free: &pk.free, keep: &keep, ok };
                 if let Some(x) = crate::slice::tier_fix::repair(&c, &g, &mut fr)? {
-                    return Ok(x);
+                    if logic.valid(&w, &x, &required) {
+                        return Ok(x);
+                    }
                 }
             }
             n += 1;
@@ -455,7 +474,10 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for l in pk.free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)) {
         crate::slice::place_rules::swap_low_junk(&w, &mut got, *l, &open, &ok, &mut jr);
     }
-    if p.skulls != crate::slice::skulls::Mode::Off {
+    if logic == PlacementLogic::Reachable && !logic.valid(&w, &got, &required) {
+        return Err(E::Format("the final placement cannot reach every non-excluded shuffled check"));
+    }
+    if logic != PlacementLogic::None && p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
     }
     let mut map: BM<String, String> = BM::new();
@@ -491,7 +513,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     }
     let (sp, spheres): (Option<String>, Steps) = if o.spoiler && !o.race {
         let traps: BM<String, String> = crate::frost::prepare(&seed_file)?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
-        let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps)?;
+        let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps, logic)?;
         let fixed: BM<String, String> = if crate::slice::tier_fix::active(d, &w, &pk.free) {
             crate::slice::tier_fix::verdict(d, &w, &got, &pk.free)?.assign
         } else {

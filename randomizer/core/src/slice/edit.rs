@@ -133,6 +133,7 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     if p.story {
         ops.extend(crate::story_skip::start());
     }
+    ops.extend(crate::slice::dungeon_items::small_key_start_state(d, p)?);
     ops.extend(crate::key_log::start_ops());
     let seen: crate::start_state::Ops = crate::start_state::visits(&ops);
     ops.extend(seen);
@@ -186,6 +187,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             have
         )));
     }
+    let ring_sources = seed.placements.keys().map(String::as_str).collect::<Vec<_>>();
+    let rings = crate::slice::key_rings::counts(&d, &p, &ring_sources)?;
+    crate::slice::key_rings::validate_seed(&d, seed, &rings)?;
     let roam: bool = p.keys_roam();
     let gift_keys: Vec<crate::gift_keys::Gift> = crate::gift_keys::gifts(&d, seed)?;
     let key_cs: Vec<crate::debug_names::KeyCredit> = crate::debug_names::key_credits(&d, seed);
@@ -322,7 +326,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     } else {
         special::stage(&mut rf, &wraps, &retarget, &touched)?
     };
-    if !kids.is_empty() && upgrades.is_empty() && !roam {
+    if !kids.is_empty() && upgrades.is_empty() && !roam && rings.is_empty() {
         // No upgrade stage writes the analyzed table, so the resized chests list their open event here.
         special_outs.push(crate::staging::rewrite(&mut rf, crate::progressive::ANALYZED_TABLE, |raw| {
             let mut y: Byml = Byml::parse(raw)?;
@@ -334,10 +338,11 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let chest_fams: BS<&str> = upgrades.iter().map(|u| u.0.as_str()).collect();
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
     let cow_grants: Vec<crate::flow_extra::cows::ProgressiveGrant> = crate::flow_extra::cows::progressive_grants(&d, &placed)?;
-    if !upgrades.is_empty() || roam || gr.active() || !passes.silver_used.is_empty() {
-        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys)? } else { Vec::new() };
+    if !rings.is_empty() || !upgrades.is_empty() || roam || gr.active() || !passes.silver_used.is_empty() {
+        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam || !rings.is_empty() { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys)? } else { Vec::new() };
         crate::dungeon_grant::stage(&mut rf, &mut outs, &gr, &passes.marks.used)?;
         crate::slice::silver::stage(&mut rf, &mut outs, &passes.silver_used)?;
+        crate::slice::key_rings::stage(&mut rf, &mut outs, &rings)?;
         scrub_rows = crate::scrubs_b::stage_rows(&mut rf, &scrub_jobs, &mut outs, false)?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
@@ -515,6 +520,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         }
     }
     let mut late: Vec<crate::staging::Out> = if p.qol.any() || p.qol.gear_cycle { crate::qol::worked(&mut rf, &pk, &p.qol)? } else { Vec::new() };
+    crate::slice::key_rings::stage_text(&mut rf, &mut late, &work, &rings)?;
     late.extend(crate::open_world::worked(&mut rf, &pk, &p.open)?);
     let difficulty_notes: Vec<String> = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;

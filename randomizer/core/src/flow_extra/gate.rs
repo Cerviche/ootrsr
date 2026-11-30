@@ -7,6 +7,9 @@ pub const POUCH_ONLY: [&str; 1] = ["GC Medigoron"];
 pub const MEDIGORON: &str = "GC Medigoron";
 
 pub fn open(l: &Loc, p: &Plan) -> bool {
+    if let Some(index) = crate::slice::skulls::HOUSE_REWARDS.iter().position(|(name, _)| *name == l.name) {
+        return p.skull_house[index] && (!l.gated || p.rewards.extra);
+    }
     if crate::scrubs_a::is_a(l) {
         return p.rewards.scrubs;
     }

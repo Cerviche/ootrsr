@@ -56,9 +56,11 @@ pub struct Plan {
     pub own_strict: Vec<(&'static str, &'static str)>,
     pub chests: Mode,
     pub keys: di::Keys,
+    pub key_rings: Vec<String>,
     pub rewards: crate::flow_extra::Rewards,
     pub hearts: bool,
     pub world: pu::Free,
+    pub freestanding_rupees: bool,
     pub songs: Songs,
     pub harp_colors: bool,
     pub hints: bool,
@@ -73,9 +75,11 @@ pub struct Plan {
     pub skulls: crate::slice::skulls::Mode,
     pub remake: bool,
     pub chus: bool,
+    pub bag_bombs_without_bracelet: bool,
     pub qol: crate::qol::Opts,
     pub treasure: bool,
     pub day_skulls: bool,
+    pub skull_house: [bool; 6],
     pub kit: crate::start_items::Kit,
     pub open: crate::open_world::Opts,
     pub difficulty: crate::difficulty::Opts,
@@ -156,7 +160,7 @@ impl Plan {
 
     pub fn strict_layouts(&self) -> &[(&'static str, &'static str)] {
         match self.keys.small {
-            Keep::Vanilla => &[],
+            Keep::Vanilla | Keep::Start => &[],
             Keep::Dungeon => &self.own_strict,
             _ => &STRICT_KEYS,
         }
@@ -196,6 +200,9 @@ impl Plan {
         if self.fire_loop_open() {
             out.push(FIRE_LOOP);
         }
+        if !self.bag_bombs_without_bracelet {
+            out.push((crate::bomb_lift::LOGIC, "true"));
+        }
         if self.chus {
             out.push((crate::slice::bombchus::LOGIC_KEY, "true"));
         }
@@ -221,7 +228,7 @@ impl Plan {
         if self.drops.remake != Mode::Off {
             out.push((crate::pot_slice::remake::KEY, crate::pot_slice::remake::ON));
         }
-        if self.world.remake() {
+        if self.world.remake() || self.freestanding_rupees {
             out.push((crate::spots::free::KEY, crate::spots::free::ON));
         }
         if self.shops.on() {
@@ -279,8 +286,16 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     crate::slice::unsupported::check(s, &mut bad, &mut noted);
     let chests: Mode = chest_mode(s, &mut bad);
     let world: pu::Free = pu::mode(s, &mut bad);
+    let freestanding_rupees = toggle(s, pu::RUPEES, &mut bad);
     let drops: crate::pot_slice::Drops = crate::pot_slice::plan::read(s, &mut bad);
     let keys: di::Keys = di::Keys::read(s, &mut bad);
+    let key_rings = s.items(crate::slice::key_rings::SETTING)?.to_vec();
+    if !key_rings.is_empty() && !matches!(keys.small, Keep::Dungeon | Keep::AnyDungeon | Keep::Anywhere) {
+        bad.push("Key rings require a shuffled small-key mode.".to_string());
+    }
+    if !key_rings.is_empty() && !matches!(chests, Mode::Dungeons | Mode::All) {
+        bad.push("Key rings require dungeon chest shuffle.".to_string());
+    }
     di::chest_guard(s, chests, [keys.small, keys.boss, keys.ganon, keys.map], &mut bad);
     let mut rewards: crate::flow_extra::Rewards = crate::flow_extra::Rewards::read(s, &mut bad);
     let hearts: bool = toggle(s, "shuffle_boss_hearts", &mut bad);
@@ -304,17 +319,16 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if gates.zelda && chosen.iter().any(|i| i == "zeldas_letter") {
         bad.push("starting_items includes zeldas_letter while skip_child_zelda is on, which takes the letter out of the game; drop one of them".to_string());
     }
-    if gates.zelda && s.items("starting_songs").is_ok_and(|v| v.iter().any(|x| x == "zeldas_lullaby")) {
-        bad.push("starting_songs includes zeldas_lullaby while skip_child_zelda is on, which already hands out that check at new game; drop one of them".to_string());
-    }
     let skulls: crate::slice::skulls::Mode = crate::slice::skulls::mode(s, &mut bad);
     let remake: bool = chests != Mode::Off;
     let chus: bool = crate::slice::bombchus::mode(s, &mut bad);
+    let bag_bombs_without_bracelet = toggle(s, crate::bomb_lift::SETTING, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
     let treasure: bool = crate::slice::treasure::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
+    let skull_house = crate::slice::skulls::HOUSE_REWARDS.map(|(_, id)| toggle(s, id, &mut bad));
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
     let trials: crate::ganon_trials::Trials = crate::ganon_trials::read(s, &mut bad);
     let difficulty: crate::difficulty::Opts = crate::difficulty::read(s, &mut bad);
@@ -374,6 +388,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (hearts, "Boss Heart Containers are shuffled. Each becomes a chest."),
         (songs != Songs::Off, "Songs are shuffled. The song lessons are edited."),
         (world.on(), world.note().unwrap_or_default()),
+        (freestanding_rupees, "Freestanding rupees are shuffled."),
         (fast, "Chest and item pickup scenes are sped up."),
         (true, crate::fire_gorons::NOTE),
         (true, crate::open_world::trade::NOTE),
@@ -478,7 +493,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
+    Ok(Plan { own_strict, chests, keys, key_rings, rewards, hearts, world, freestanding_rupees, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bag_bombs_without_bracelet, qol, treasure, day_skulls, skull_house, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
 }
 
 #[cfg(test)]

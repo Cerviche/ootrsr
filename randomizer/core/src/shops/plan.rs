@@ -4,6 +4,7 @@ pub const SETTING: &str = "shuffle_shops";
 /// The special deal price range, named by the wallet that can pay the highest price, like the
 /// shopsanity prices of the N64 randomizer. The remake's wallets hold 200, 500 and 1000 rupees.
 pub const PRICES: &str = "shopsanity_prices";
+pub const FIXED: &str = "shopsanity_fixed_price";
 /// The shop settings this one replaced (prices, price bounds and deal item classes). Their
 /// numbers and ids are retired in crate::settings::list::RETIRED.
 pub const OLD: [(u16, &str); 4] = [(59, "shop_prices"), (60, "shop_price_max"), (61, "shop_price_min"), (62, "shop_deal_items")];
@@ -26,6 +27,7 @@ pub enum Level {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Prices {
     Affordable,
+    Fixed(i32),
     Weighted,
 }
 
@@ -101,7 +103,12 @@ pub fn settings() -> Vec<Setting> {
                 .opt("affordable", "Affordable", "Every special deal costs 10 rupees.")
                 .opt("cheap", "Cheap", "0 to 95 rupees, no wallet upgrade needed.")
                 .opt("adult", "Adult Wallet", "10 to 500 rupees, the logic asks for the Adult's Wallet above 200.")
-                .opt("giant", "Giant's Wallet", "10 to 995 rupees, the logic asks for the Giant's Wallet above 500."),
+                .opt("giant", "Giant's Wallet", "10 to 995 rupees, the logic asks for the Giant's Wallet above 500.")
+                .opt("fixed", "Fixed", "Every special deal costs the selected price."),
+        ),
+        with_deals(
+            Setting::number(190, FIXED, "shuffle", "Shops Fixed Price", 10, LOW as i64, 1000)
+                .when(PRICES, "fixed"),
         ),
     ]
 }
@@ -144,6 +151,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         return o;
     }
     match s.text(PRICES) {
+        Ok("fixed") => match s.int(FIXED) {
+            Ok(price) => o.prices = Prices::Fixed(price.clamp(0, 1000) as i32),
+            Err(e) => bad.push(e.to_string()),
+        },
         Ok(v) => match prices(v) {
             Some((p, min, max)) => {
                 o.prices = p;

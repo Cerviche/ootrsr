@@ -200,9 +200,15 @@ fn starting_songs() -> Setting {
 fn difficulty() -> Vec<Setting> {
     use crate::difficulty as d;
     vec![
+        Setting::number(192, "miniboss_health", "difficulty", "Miniboss health", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1),
+        Setting::number(193, "miniboss_damage", "difficulty", "Miniboss damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1),
+        Setting::number(194, "miniboss_speed", "difficulty", "Miniboss speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1),
+        Setting::number(195, "boss_health", "difficulty", "Boss health", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1),
+        Setting::number(196, "boss_damage", "difficulty", "Boss damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1),
+        Setting::number(197, "boss_speed", "difficulty", "Boss speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1),
         Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "Enemy health", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How much health enemies and bosses have, from 0.5x to 5x. Health tops out at 99."),
+            .tip("How much health regular enemies have, from 0.5x to 5x. Health tops out at 99."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
             .tip("How hard enemies and their projectiles hit, from 0.5x to 5x. Traps, lava, falls and grabs do their usual damage."),
@@ -284,7 +290,8 @@ pub fn build() -> Schema {
         Setting::choice(1, "logic_rules", "world", "Logic", "glitchless")
             .tag(Tag::Core)
             .tip("How strictly the generator guarantees that the seed can be finished.")
-            .opt("glitchless", "Glitchless", "Every item is reachable without glitches.")
+            .opt("glitchless", "Glitchless · Beatable", "Verify that the seed can reach its goal.")
+            .opt("reachable", "Glitchless · All Shuffled Checks Reachable", "Verify the goal and every non-excluded shuffled check.")
             .opt("no_logic", "No logic", "Items are placed freely and the seed may be impossible."),
     ];
     s.push(
@@ -429,12 +436,14 @@ pub fn build() -> Schema {
             .opt("regular", "Expensive", "Scrubs keep their original prices.")
             .opt("random", "Random prices", "Each scrub gets a random price."),
     );
+    s.push(Setting::toggle(230, crate::slice::pickups::RUPEES, "shuffle", "Freestanding Rupees", false)
+        .tip("Shuffle rupees found on the ground, independently of other freestanding items."));
     s.push(
         Setting::choice(12, "shuffle_freestanding_items", "shuffle", "Freestanding items", "off")
             .tip("Which items lying on the ground hold random items. Rupees, hearts, heart pieces, the two shields, the other world pickups the game ships except the Gold Skulltula Token and Fire Arrows, and every key item whose pickup pack is built can be placed there. A spot that exists once per age only takes items that do no harm when found twice, such as rupees, hearts, ammo and gear that a second copy does not change.")
             .opt("off", "Off", "Only Pieces of Heart are shuffled.")
             .opt("pieces", "Only Pieces of Heart", "Heart pieces on the ground and the three heart piece chests are shuffled. Rupees and recovery hearts on the ground stay as they are.")
-            .opt("all", "All Items", "Heart pieces, rupees and recovery hearts on the ground are all shuffled, also the 98 rupees and hearts that only the remake has, whose logic region comes from the nearest known checks.")
+            .opt("all", "All Items Except Rupees", "Heart pieces and recovery hearts on the ground are shuffled, including remake-only hearts, whose logic region comes from the nearest known checks.")
             .opt("dungeons", "Dungeons", "Pieces of Heart, and every freestanding item inside dungeons, are shuffled.")
             .opt("overworld", "Overworld", "Pieces of Heart, and every freestanding item outside dungeons, are shuffled."),
     );
@@ -446,8 +455,17 @@ pub fn build() -> Schema {
     s.push(key_places(
         Setting::choice(14, "shuffle_smallkeys", "keys", "Small Keys", "dungeon")
             .tag(Tag::Core)
-            .tip("Where Small Keys can appear."),
+            .tip("Where dungeon Small Keys can appear.")
+            .opt("startwith", "Start With", "Start with every dungeon's small keys. Shuffled key checks contribute filler instead."),
     ));
+    let mut rings = Setting::multi(232, crate::slice::key_rings::SETTING, "keys", "Key Ring Dungeons")
+        .when_not("shuffle_smallkeys", "vanilla")
+        .when_not("shuffle_smallkeys", "startwith")
+        .tip("Combine each selected dungeon's shuffled small keys into one reward. Key rings are placed in ordinary chests.");
+    for ring in &crate::slice::key_rings::RINGS {
+        rings = rings.opt(ring.folder, ring.dungeon, "Combine this dungeon's shuffled keys.");
+    }
+    s.push(rings);
     s.push(key_places(
         Setting::choice(15, "shuffle_bosskeys", "keys", "Boss Keys", "dungeon")
             .tag(Tag::Core)
@@ -678,6 +696,10 @@ pub fn build() -> Schema {
             ]),
     );
     s.push(
+        Setting::toggle(231, crate::qol::instant_chests::SETTING, "world", "Instant Big Chests", false)
+            .tip("Skip the big-chest camera and opening performance while retaining the item display and reward."),
+    );
+    s.push(
         Setting::toggle(42, "faster_chests", "world", "Faster item pickups", false)
             .tip("Shortens the waiting time in chest openings and item pickup scenes, and big chests open with the short small chest animation instead of the long big chest cutscene, like the OoTR option Fast Chest Cutscenes. The text, the item and the dungeon map, compass and boss key credit are the same."),
     );
@@ -705,12 +727,24 @@ pub fn build() -> Schema {
             .opt("medal", "A Medallion", "One random Medallion.")
             .opt("any", "Either", "One random Stone or Medallion."),
     );
+    s.push(Setting::toggle(229, "shuffle_great_fairies", "shuffle", "Great Fairy Rewards", true)
+        .tip("Include the six Great Fairy rewards in the shuffle pool."));
+    for (index, (name, id)) in crate::slice::skulls::HOUSE_REWARDS.iter().enumerate() {
+        s.push(Setting::toggle(220 + index as u16, id, "shuffle", name, true)
+            .tip("Include this Skulltula House reward in the shuffle pool."));
+    }
     s.push(
         Setting::choice(52, "shuffle_skulltulas", "shuffle", "Gold Skulltulas", "off")
             .tip("Whether Gold Skulltulas drop random items and their tokens join the item pool. A skulltula can drop items that the game has a pickup for and key items whose pickup pack is built, as a kit pickup that plays the get window. A killed skulltula stays gone only once its dropped item is picked up, and it comes back if the item is left behind.")
             .opt("off", "Vanilla", "Every skulltula drops its token.")
+            .opt("dungeons", "Dungeons Only", "Shuffle matched dungeon Skulltulas.")
+            .opt("overworld", "Overworld Only", "Shuffle matched overworld Skulltulas.")
             .opt("pinned", "Confident matches", "Only the skulltulas whose remake actor is known for sure are shuffled.")
             .opt("matched", "Confident and pooled", "Also the pools of skulltulas that share the same logic, and the skulltulas that our hash research pairs with their spot. The skulltulas whose spot is still unsure only drop minor items such as rupees and hearts."),
+    );
+    s.push(
+        Setting::toggle(228, crate::bomb_lift::SETTING, "world", "Bag Bombs Without Goron Bracelet", true)
+            .tip("Bag bombs can be lifted without the bracelet. Bomb Flowers keep their original strength requirement."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
@@ -723,6 +757,10 @@ pub fn build() -> Schema {
             .opt("story", "Opening and credits", "The opening movie and the first credits movie can be skipped. The six title screen demos stay locked.")
             .opt("all", "All locks, fewer talks", "Also unlocks the six title screen demos, which the skip button may then skip. Cuts the first bean sale's planting talk, the Kokiri Shop shield lesson on a new game, and the speeches after the Silver Scale, Weird Egg, Pocket Egg and milk gifts."),
     );
+    s.push(Setting::number(226, crate::qol::ANJU_COUNT, "world", "Anju Cucco Count", 0, 0, 7)
+        .tip("Cuccos to return. Zero uses the original one-cucco setting."));
+    s.push(Setting::number(227, crate::qol::POE_COUNT, "world", "Big Poe Target Count", 0, 0, 5)
+        .tip("Big Poes for the first reward. Zero uses the original one-Poe setting."));
     s.push(
         Setting::toggle(71, crate::qol::ANJU, "world", "Anju needs one cucco", false)
             .tip("Anju in Kakariko Village counts the cucco game as won when one cucco is in the pen instead of seven. The Bottle reward is the same. The logic needs one cucco too."),

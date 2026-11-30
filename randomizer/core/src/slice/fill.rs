@@ -38,6 +38,25 @@ struct Job<'a> {
     kind: &'a [usize],
     keys: &'a HM<ItemId, usize>,
     rank: Option<&'a [usize]>,
+    logic: PlacementLogic,
+    required: &'a [LocId],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PlacementLogic {
+    Beatable,
+    Reachable,
+    None,
+}
+
+impl PlacementLogic {
+    pub fn valid(self, w: &World, place: &Placement, required: &[LocId]) -> bool {
+        if self == Self::None {
+            return true;
+        }
+        let search = explore(w, place, &[]);
+        search.won() && (self != Self::Reachable || required.iter().all(|l| search.loc_access(*l)))
+    }
 }
 
 fn key(j: &Job, i: ItemId) -> usize {
@@ -87,8 +106,8 @@ fn once(j: &Job, rng: &mut Rng) -> Res<Placement> {
             }
         }
     }
-    if !explore(w, &place, &[]).won() {
-        return Err(E::Format("the game is not beatable after the fill"));
+    if !j.logic.valid(w, &place, j.required) {
+        return Err(E::Format("the placement does not meet the selected reachability requirement"));
     }
     Ok(place)
 }
@@ -115,7 +134,7 @@ fn once_fit(j: &Job, g: &Grid, rng: &mut Rng) -> Res<Placement> {
         if let Some(r) = j.rank.filter(|_| !w.items.adv[it]) {
             open.sort_by_key(|x| r[j.free[*x]]);
         }
-        let mx: Option<Search> = if w.items.adv[it] {
+        let mx: Option<Search> = if j.logic != PlacementLogic::None && w.items.adv[it] {
             assumed.remove(it);
             let mut m: Search = assumed.clone();
             m.settle(&place, true);
@@ -147,8 +166,8 @@ fn once_fit(j: &Job, g: &Grid, rng: &mut Rng) -> Res<Placement> {
             }
         }
     }
-    if !explore(w, &place, &[]).won() {
-        return Err(E::Format("the game is not beatable after the fill"));
+    if !j.logic.valid(w, &place, j.required) {
+        return Err(E::Format("the placement does not meet the selected reachability requirement"));
     }
     Ok(place)
 }
@@ -192,7 +211,7 @@ pub fn fill_ranked(
     check_vanilla: bool,
     rank: Option<&dyn Fn(LocId) -> usize>,
 ) -> Res<Placement> {
-    fill_ordered(w, vanilla, free, allow, None, rng, tries, plan, check_vanilla, rank, false, SWITCH, &Watch::idle())
+    fill_ordered(w, vanilla, free, allow, None, rng, tries, plan, check_vanilla, rank, false, SWITCH, &Watch::idle(), PlacementLogic::Beatable, &[])
 }
 
 fn reach_keys(w: &World, fixed: &Placement, open: &[LocId], pool: &[ItemId], kinds: &[ItemId], allow: &dyn Fn(ItemId, LocId) -> bool, keys: &mut HM<ItemId, usize>) {
@@ -229,6 +248,8 @@ pub fn fill_ordered(
     reach: bool,
     switch: u32,
     watch: &Watch,
+    logic: PlacementLogic,
+    required: &[LocId],
 ) -> Res<Placement> {
     let mut fixed: Placement = vanilla.clone();
     let mut pool: Vec<ItemId> = Vec::with_capacity(free.len());
@@ -247,10 +268,10 @@ pub fn fill_ordered(
         fixed.put(*l, *i);
     }
     let open: Vec<LocId> = free.iter().copied().filter(|l| !plan.iter().any(|(p, _)| p == l)).collect();
-    if check_vanilla && !explore(w, vanilla, &[]).won() {
+    if logic != PlacementLogic::None && check_vanilla && !explore(w, vanilla, &[]).won() {
         return Err(E::Format("the vanilla placement does not reach the goal under this logic"));
     }
-    if !plan.is_empty() && !explore(w, &fixed, &pool).won() {
+    if logic != PlacementLogic::None && !plan.is_empty() && !explore(w, &fixed, &pool).won() {
         return Err(E::Format("plando: the seed cannot be beaten with these fixed placements"));
     }
     let g: Grid = Grid::new(&pool, &open, allow);
@@ -262,7 +283,7 @@ pub fn fill_ordered(
     for i in &g.kinds {
         keys.insert(*i, open.iter().filter(|l| sorter(*i, **l)).count());
     }
-    if reach {
+    if reach && logic != PlacementLogic::None {
         reach_keys(w, &fixed, &open, &pool, &g.kinds, sorter, &mut keys);
     }
     let mut at: Vec<usize> = vec![usize::MAX; w.locs.len()];
@@ -280,7 +301,7 @@ pub fn fill_ordered(
         }
         v
     });
-    let j: Job = Job { w, fixed: &fixed, free: &open, pool: &pool, g: &g, at: &at, kind: &kind, keys: &keys, rank: rk.as_deref() };
+    let j: Job = Job { w, fixed: &fixed, free: &open, pool: &pool, g: &g, at: &at, kind: &kind, keys: &keys, rank: rk.as_deref(), logic, required };
     let mut won: Vec<Placement> = Vec::new();
     let mut last: E = E::Format("no fill attempts were made");
     let base: u32 = tries.max(1);
@@ -289,7 +310,7 @@ pub fn fill_ordered(
             break;
         }
         watch.tick()?;
-        let fall: bool = (n >= switch || watch.fell()) && won.is_empty();
+        let fall: bool = logic == PlacementLogic::None || ((n >= switch || watch.fell()) && won.is_empty());
         if fall {
             watch.falling_back();
         }

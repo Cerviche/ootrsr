@@ -349,6 +349,14 @@ impl Data {
 
     pub fn load() -> Res<Data> {
         let mut d: Data = Data::new(ITEMS_JSON, VANILLA_JSON, SLICE_JSON, CATALOG_JSON)?.with_events(EVENTS_JSON)?.with_remake(REMAKE_JSON)?.with_flow()?.with_pots()?.with_free()?;
+        for ring in &crate::slice::key_rings::RINGS {
+            d.item_ix.insert(ring.name.to_string(), d.items.len());
+            d.items.push(Item {
+                name: ring.name.to_string(), kind: crate::slice::key_rings::KIND.to_string(), adv: true,
+                actor: Some(crate::dungeon_credit::KEY.to_string()), conf: "custom".to_string(),
+                dungeon: Some(ring.dungeon.to_string()), tiers: Vec::new(), world: Vec::new(),
+            });
+        }
         if let Ok(g) = EXTRA.lock() {
             for it in g.iter() {
                 if !d.item_ix.contains_key(&it.name) {

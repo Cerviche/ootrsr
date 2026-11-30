@@ -8,7 +8,7 @@ pub fn changes(p: &Plan) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     match p.skulls {
         Skulls::Matched => out.push("set Gold Skulltulas to Confident matches"),
-        Skulls::Pinned => out.push("set Gold Skulltulas to Vanilla"),
+        Skulls::Dungeons | Skulls::Overworld | Skulls::Pinned => out.push("set Gold Skulltulas to Vanilla"),
         Skulls::Off => {}
     }
     if p.rewards.on {

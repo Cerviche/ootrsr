@@ -1,6 +1,7 @@
 import { h } from "./dom.js";
 
 export const THEMES = [
+  { id: "neon", label: "Dark neon" },
   { id: "slate", label: "Slate" },
   { id: "hyrule", label: "Hyrule" },
   { id: "system", label: "System" },
@@ -16,7 +17,7 @@ export const THEMES = [
 ];
 
 const KEY = "ootrr.theme";
-const DEFAULT = "slate";
+const DEFAULT = "neon";
 
 function known(id) {
   return THEMES.some((t) => t.id === id);

@@ -92,7 +92,18 @@ pub(crate) fn entry_events(f: &Flow, e: &Entry) -> BS<u16> {
 /// calls, and every event they reach) under the `OOTRR_Big_` prefix, with the small chest lid
 /// animation swapped for the big chest one. Returns how many lid animations were swapped.
 pub fn clone_chain(f: &mut Flow) -> Res<usize> {
-    let root: String = format!("{PREFIX}{ROOT}");
+    clone_success(f, PREFIX, true)
+}
+
+pub(crate) const RING_PREFIX: &str = "OOTRSR_Ring_";
+
+pub(crate) fn clone_ring_success(f: &mut Flow) -> Res<()> {
+    clone_success(f, RING_PREFIX, false)?;
+    Ok(())
+}
+
+fn clone_success(f: &mut Flow, prefix: &str, resize: bool) -> Res<usize> {
+    let root: String = format!("{prefix}{ROOT}");
     if f.entries.iter().any(|e| e.name == root) {
         return Ok(0);
     }
@@ -119,16 +130,33 @@ pub fn clone_chain(f: &mut Flow) -> Res<usize> {
     }
     let starter: Option<usize> = f.actors.iter().position(|a| a.name == STARTER && a.sub.is_empty());
     let play: Option<usize> = starter.and_then(|s| f.actors[s].actions.iter().position(|a| a == PLAY));
+    let delay = if resize { None } else {
+        Some(crate::dungeon_credit::action_slot(f, "EventSystemActor", "EventWait")?)
+    };
     let mut swapped: usize = 0;
     let mut add: Vec<Event> = Vec::new();
     for i in &all {
         let src: &Event = &f.events[*i as usize];
         let mut k: Kind = remap(&src.kind, &m);
+        if let Some((actor, act)) = delay {
+            let native = match &k {
+                Kind::Action { next, actor, act, .. } if f.actors.get(*actor as usize)
+                    .and_then(|a| a.actions.get(*act as usize))
+                    .is_some_and(|name| name == "EventGetDungeonSmallKey") => Some(*next),
+                Kind::Sub { next, entry, .. } if entry == "GetPouchContentByActorNameForTreasureBox" => Some(*next),
+                _ => None,
+            };
+            if let Some(next) = native {
+                k = Kind::Action { actor, act, next, params: Some(Cont {
+                    items: vec![("IsWaitEnd".to_string(), Val::Bool(1)), ("Frames".to_string(), Val::Int(1))],
+                }) };
+            }
+        }
         match &mut k {
             Kind::Sub { flow, entry, .. } | Kind::SubSwitch { flow, entry, .. } if flow.is_empty() && names.contains(entry.as_str()) => {
-                *entry = format!("{PREFIX}{entry}");
+                *entry = format!("{prefix}{entry}");
             }
-            Kind::Action { actor, act, params: Some(c), .. } if Some(*actor as usize) == starter && Some(*act as usize) == play => {
+            Kind::Action { actor, act, params: Some(c), .. } if resize && Some(*actor as usize) == starter && Some(*act as usize) == play => {
                 for (n, v) in c.items.iter_mut() {
                     if n == "ASName" && *v == Val::Str(SMALL_LID.to_string()) {
                         *v = Val::Str(BIG_LID.to_string());
@@ -138,16 +166,16 @@ pub fn clone_chain(f: &mut Flow) -> Res<usize> {
             }
             _ => {}
         }
-        add.push(Event { name: format!("OOTRRBig{}", add.len()), kind: k });
+        add.push(Event { name: if resize { format!("OOTRRBig{}", add.len()) } else { format!("{prefix}{}", add.len()) }, kind: k });
     }
-    if swapped == 0 {
+    if resize && swapped == 0 {
         return Err(Error::Msg(format!("the small chest flow never plays {SMALL_LID} from {ROOT}, the game files differ")));
     }
     f.events.extend(add);
     let get = |x: u16| -> u16 { m.get(&x).copied().unwrap_or(NONE) };
     for e in entries {
         f.entries.push(Entry {
-            name: format!("{PREFIX}{}", e.name),
+            name: format!("{prefix}{}", e.name),
             subs: e.subs.iter().map(|x| get(*x)).collect(),
             vars: e.vars.clone(),
             main: get(e.main),
@@ -249,7 +277,7 @@ pub fn settings(y: &mut Byml) -> Res<BS<String>> {
     let small: Node = list.iter().find(|r| row_id(r) == SMALL_NAME).cloned().ok_or(Error::Format("chest animation: the event settings have no small chest row"))?;
     let mut out: BS<String> = BS::new();
     for r in list.iter_mut() {
-        if r.get("FlowchartFileName").and_then(|v| v.as_str()) != Some(BIG_EVFC) {
+        if r.get("FlowchartFileName").and_then(|v| v.as_str()) != Some(BIG_EVFC) || row_id(r).starts_with("OOTRR_Key_Ring_") {
             continue;
         }
         for k in ROW_FIELDS {

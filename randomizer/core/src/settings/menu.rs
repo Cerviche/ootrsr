@@ -85,14 +85,6 @@ const fn gray_slider(label: &'static str, min: i64, max: i64, at: i64, tip: &'st
 
 
 
-const NO_LOGIC: View = View {
-    id: "logic_rules",
-    label: "No Logic",
-    tip: "Item placement is completely random without any verification for obtainability. MAY BE IMPOSSIBLE TO BEAT.",
-    kind: Kind::Check,
-    opts: &[yes("Off", "glitchless"), broken("On", "no_logic")],
-};
-
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
@@ -278,7 +270,7 @@ const SMALL_KEYS: View = View {
     tip: "Start with - You will start with all Small Keys from all dungeons.\n\nVanilla - Small Keys will appear in their vanilla locations. You start with 3 keys in Spirit Temple MQ because the vanilla key layout is not beatable in logic.\n\nOwn dungeon - Small Keys can only appear in their respective dungeon. If Fire Temple is not a Master Quest dungeon, the door to the Boss Key chest will be unlocked.\n\nAny dungeon - Small Keys can only appear inside of any dungeon.\n\nOverworld - Small Keys can only appear outside of dungeons.\n\nAnywhere - Small Keys can appear anywhere in the world.",
     kind: Kind::Pick,
     opts: &[
-        missing("Start With"),
+        yes("Start With", "startwith"),
         yes("Vanilla", "vanilla"),
         yes("Own Dungeon", "dungeon"),
         yes("Any Dungeon", "any_dungeon"),
@@ -356,7 +348,7 @@ pub const HIDDEN: &[&str] = &[];
 const LOGIC: PortSection = port(
                 "Logic",
                 &[
-                    Entry::View(&NO_LOGIC),
+                    Entry::Plain("logic_rules"),
                     Entry::View(&STARTING_AGE),
                     gray_check(
                         "Blue Fire Arrows",
@@ -499,7 +491,7 @@ const SKULLTULAS: View = View {
     label: "Gold Skulltulas",
     tip: "Whether Gold Skulltulas drop random items, and their tokens join the item pool.\n\nOff - Every Gold Skulltula drops its token.\n\nDungeons - Gold Skulltulas inside dungeons drop random items.\n\nOverworld - Gold Skulltulas outside dungeons drop random items.\n\nEverywhere - Every Gold Skulltula drops a random item. The ones whose spot is still unsure only drop minor items such as rupees and hearts.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "off"), missing("Dungeons"), missing("Overworld"), yes("Everywhere", "matched")],
+    opts: &[yes("Vanilla", "off"), yes("Dungeons Only", "dungeons"), yes("Overworld Only", "overworld"), yes("All", "matched")],
 };
 
 const COWS: View = View {
@@ -637,7 +629,15 @@ const SHOPSANITY_PRICES: View = View {
     label: "Shopsanity Prices",
     tip: "The price range of the non-vanilla shop items. Prices lean to the middle of the range, in steps of 5 rupees, and vanilla shop items keep their own price.\n\nAffordable - Every item costs 10 rupees.\n\nCheap - 0 to 95 rupees, no wallet upgrade needed.\n\nAdult Wallet - 10 to 500 rupees. Items above 200 need the Adult's Wallet in logic.\n\nGiant's Wallet - 10 to 995 rupees. Items above 500 need the Giant's Wallet in logic.\n\nThe remake's wallets hold 200, 500 and 1000 rupees, and there is no Tycoon's Wallet. Kokiri Shop items never cost more than 200, so the Kokiri Sword and other early items stay in reach.",
     kind: Kind::Pick,
-    opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant")],
+    opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant"), yes("Fixed", "fixed")],
+};
+
+const SHOPS_FIXED: View = View {
+    id: crate::shops::plan::FIXED,
+    label: "Shops Fixed Price",
+    tip: "The price of every special deal when Shopsanity Prices is Fixed.",
+    kind: Kind::Number(0, 1000, true),
+    opts: &[],
 };
 
 const LOCATIONS_TAB: &[PortSection] = &[
@@ -663,6 +663,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_gerudo_card"),
             Entry::View(&SKULLTULAS),
             Entry::View(&FREESTANDING),
+            Entry::Plain(crate::slice::pickups::RUPEES),
             Entry::Plain(crate::frost::SETTING),
             Entry::Plain(crate::frost::COUNT),
         ],
@@ -672,12 +673,14 @@ const LOCATIONS_TAB: &[PortSection] = &[
         &[
             Entry::View(&SHOPSANITY),
             Entry::View(&SHOPSANITY_PRICES),
+            Entry::View(&SHOPS_FIXED),
             Entry::View(&SCRUBS),
             Entry::View(&SCRUB_PRICES),
             Entry::View(&SCRUB_FIXED),
             Entry::View(&MERCHANTS),
             Entry::View(&MERCHANT_PRICES),
             Entry::View(&MERCHANT_FIXED),
+            Entry::Plain("shuffle_great_fairies"),
             Entry::View(&FAIRY_PRICES),
             Entry::View(&FAIRY_FIXED),
         ],
@@ -697,13 +700,45 @@ const LOCATIONS_TAB: &[PortSection] = &[
     ),
 ];
 
+const SHUFFLE_POTS: View = View {
+    id: "shuffle_pots",
+    label: "Pots",
+    tip: "Shuffle all supported pots checks.",
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("On", "all")],
+};
+
+const SHUFFLE_CRATES: View = View {
+    id: "shuffle_crates",
+    label: "Crates",
+    tip: "Shuffle all supported crates checks.",
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("On", "all")],
+};
+
+const SHUFFLE_ROCKS: View = View {
+    id: "shuffle_rocks",
+    label: "Small Rocks",
+    tip: "Shuffle all supported small rocks checks.",
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("On", "all")],
+};
+
+const SHUFFLE_GRASS: View = View {
+    id: "shuffle_grass",
+    label: "Grass",
+    tip: "Shuffle all supported grass checks.",
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("On", "all")],
+};
+
 const EXPERIMENTAL_TAB: &[PortSection] = &[port(
     "Sanities",
     &[
-        Entry::Plain("shuffle_pots"),
-        Entry::Plain("shuffle_crates"),
-        Entry::Plain("shuffle_rocks"),
-        Entry::Plain("shuffle_grass"),
+        Entry::View(&SHUFFLE_POTS),
+        Entry::View(&SHUFFLE_CRATES),
+        Entry::View(&SHUFFLE_ROCKS),
+        Entry::View(&SHUFFLE_GRASS),
         Entry::Plain("shuffle_beehives"),
     ],
 )];
@@ -726,6 +761,7 @@ pub const MENU: &[Page] = &[
         label: "Dungeons",
         heading: RANDOMIZER,
         sections: &[
+            sec("Key rings", &[crate::slice::key_rings::SETTING]),
             sec("Silver Rupees", &["shuffle_silver_rupees"]),
         ],
     },
@@ -745,8 +781,10 @@ pub const MENU: &[Page] = &[
         id: "npcs",
         label: "NPCs and rewards",
         heading: RANDOMIZER,
-        sections: &[
-        ],
+        sections: &[sec("Skulltula House", &[
+            "shuffle_skull_house_10", "shuffle_skull_house_20", "shuffle_skull_house_30",
+            "shuffle_skull_house_40", "shuffle_skull_house_50", "shuffle_skull_house_100",
+        ])],
     },
     Page {
         id: "starting",
@@ -760,11 +798,11 @@ pub const MENU: &[Page] = &[
         label: "Time savers",
         heading: GAMEPLAY,
         sections: &[
-            sec("Cutscenes", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", "skip_first_pickup_text", "skip_area_intros"]),
-            sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "skulls_by_day", "free_scarecrow"]),
+            sec("Cutscenes", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", crate::qol::instant_chests::SETTING, "skip_first_pickup_text", "skip_area_intros"]),
+            sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "anju_cucco_target", "big_poe_target", "skulls_by_day", "free_scarecrow"]),
             sec("Dungeons", &["deku_bridge_safe", "skip_tower_escape"]),
             sec("Travel", &["owl_warps"]),
-            sec("Puzzles", &["faster_blocks"]),
+            sec("Puzzles", &["faster_blocks", crate::bomb_lift::SETTING]),
         ],
     },
     Page {
@@ -781,6 +819,8 @@ pub const MENU: &[Page] = &[
         sections: &[
             sec("Enemies", &["enemy_health", "enemy_damage", "damage_taken", "enemy_speed", "enemy_regen", "enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemies_respawn_sooner", "enemy_gates", "volvagia_roams"]),
             sec("Player", &["no_z_targeting", "lose_heart_on_death", "random_fuses"]),
+            sec("Minibosses", &["miniboss_health", "miniboss_damage", "miniboss_speed"]),
+            sec("Bosses", &["boss_health", "boss_damage", "boss_speed"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
             sec("Boss fights", &["boss_minibosses", "boss_minions"]),

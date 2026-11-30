@@ -1,5 +1,5 @@
 use ootrr_core::json::Json;
-use ootrr_core::settings::{Loaded, Settings};
+use ootrr_core::settings::{Loaded, Settings, Value};
 
 use crate::body;
 use crate::error::{Fail, Hr};
@@ -13,7 +13,7 @@ pub fn reply(l: &Loaded) -> Hr<Json> {
 }
 
 pub fn from_body(b: &Json) -> Hr<Loaded> {
-    match (b.get("settings"), body::opt_text(b, "settings_string")?) {
+    let mut loaded = match (b.get("settings"), body::opt_text(b, "settings_string")?) {
         (Some(_), Some(_)) => Err(Fail::bad("send either settings or settings_string, not both")),
         (Some(o), None) => Ok(Settings::from_json(o)?),
         (None, Some(t)) => {
@@ -23,7 +23,11 @@ pub fn from_body(b: &Json) -> Hr<Loaded> {
             Ok(Settings::decode(t)?)
         }
         (None, None) => Err(Fail::bad("send settings or settings_string")),
-    }
+    }?;
+    loaded.settings.set("shuffle_rewards", Value::s("supported"))?;
+    loaded.settings.set("shuffle_rewards_extra", Value::Bool(true))?;
+    loaded.settings.set("shuffle_boss_hearts", Value::Bool(true))?;
+    Ok(loaded)
 }
 
 pub fn convert(b: &Json) -> Hr<Json> {

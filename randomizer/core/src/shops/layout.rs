@@ -228,7 +228,8 @@ pub fn make_with(o: &Opts, seed: &str, room: Room, forced: &[String]) -> Res<Lay
     for s in &t.slots {
         if deals.contains(&s.name) {
             let cap: i32 = t.shop(&s.shop).and_then(|x| x.cap).unwrap_or(i32::MAX);
-            let p: i32 = price::draw(o, &mut rng).min(cap);
+            let drawn: i32 = price::draw(o, &mut rng);
+            let p: i32 = if matches!(o.prices, crate::shops::plan::Prices::Fixed(_)) { drawn } else { drawn.min(cap) };
             let pool: String = match own_pool(&s.item) {
                 Some(own) => own.to_string(),
                 None if o.kinds != Kinds::default() && !t.flex.is_empty() => t.flex[rng.below(t.flex.len() as u64) as usize].clone(),

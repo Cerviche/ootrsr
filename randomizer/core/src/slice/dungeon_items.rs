@@ -18,7 +18,7 @@ pub struct Keys {
     pub ganon: Keep,
 }
 
-const SMALL_OK: [&str; 4] = ["vanilla", "dungeon", "any_dungeon", "keysanity"];
+const SMALL_OK: [&str; 5] = ["vanilla", "dungeon", "any_dungeon", "keysanity", "startwith"];
 
 impl Keys {
     pub fn read(s: &Settings, bad: &mut Vec<String>) -> Keys {
@@ -219,6 +219,32 @@ pub fn blocked(d: &Data, p: &Plan, kind: &str, name: &str) -> bool {
     Kind::of(kind).is_some_and(|k| keeps(p, k).into_iter().any(credited)) && d.keeps_event(name)
 }
 
+/// Use the remake world's real checks, which excludes keys that exist only in the classic layouts.
+pub fn small_key_counts(d: &Data, w: &World) -> Res<Vec<(&'static crate::slice::key_rings::Ring, u32)>> {
+    crate::slice::key_rings::RINGS.iter().map(|dungeon| {
+        let count = w.real.iter().filter(|loc| d.vanilla_of(&w.locs[**loc].name) == Some(dungeon.key)).count() as u32;
+        if count == 0 {
+            return Err(E::Msg(format!("could not find the starting small-key count for {}", dungeon.dungeon)));
+        }
+        Ok((dungeon, count))
+    }).collect()
+}
+
+pub fn small_key_start_state(d: &Data, p: &Plan) -> Res<crate::start_state::Ops> {
+    let mut ops = crate::start_state::Ops::default();
+    if p.keys.small != Keep::Start {
+        return Ok(ops);
+    }
+    let world = crate::slice::logic::world_with(d, &p.logic())?;
+    for (dungeon, count) in small_key_counts(d, &world)? {
+        for member in ["SmallKeyNum", "SmallKeyTotalNum"] {
+            ops.ints.push((flag(dungeon.folder, member), count as i32));
+        }
+        ops.flags.push((flag(dungeon.folder, "IsGetSmallKeyOnce"), true));
+    }
+    Ok(ops)
+}
+
 pub fn start_items(d: &Data, p: &Plan) -> Vec<String> {
     d.items
         .iter()
@@ -347,6 +373,27 @@ mod tests {
     use crate::slice::logic::world_with;
     use crate::slice::support::plan;
     use crate::world::Placement;
+
+    #[test]
+    fn start_with_small_keys_matches_save_counts_and_removes_shuffled_copies() {
+        let data = Data::load().unwrap();
+        let settings = with(&[("shuffle_smallkeys", "startwith")]);
+        let prep = crate::slice::generate::prepare(&data, &settings, "start keys", &[]).unwrap();
+        let world = &prep.w;
+        let ops = small_key_start_state(&data, &prep.p).unwrap();
+        let keys = small_key_counts(&data, world).unwrap();
+        assert_eq!((keys.len(), ops.ints.len(), ops.flags.len()), (8, 16, 8));
+        for (dungeon, amount) in keys {
+            let key = world.item(dungeon.key).unwrap();
+            assert!(world.start.contains(&(key, amount)));
+            for member in ["SmallKeyNum", "SmallKeyTotalNum"] {
+                assert!(ops.ints.contains(&(flag(dungeon.folder, member), amount as i32)));
+            }
+            assert!(prep.pk.free.iter().all(|&loc| prep.base.get(loc) != Some(key)));
+        }
+        let vanilla = plan(&with(&[("shuffle_smallkeys", "vanilla")])).unwrap();
+        assert!(small_key_start_state(&data, &vanilla).unwrap().is_empty());
+    }
 
     fn with(pairs: &[(&str, &str)]) -> Settings {
         let mut s: Settings = Settings::default();
