@@ -712,8 +712,8 @@ pub fn build() -> Schema {
             .tip("The owls on the Death Mountain Trail and at Lake Hylia stay all game and offer their flights every time, and a new owl in Kakariko Village flies you to Kokiri Forest. Child Link only."),
     );
     s.push(
-        Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
-            .tip("Chests holding major items, the items that can unlock progress, and boss keys become big chests, and chests holding anything else (rupees, ammo, hearts, maps, compasses and small keys) become small chests, like the OoTR option Chest Appearance Matches Contents. Only the plain wooden chests change; chests that run a story scene, invisible chests and the minigame chests keep their size. A big chest is wider than a small one, so a chest that grows may stand closer to a wall. Experimental, untested in the game."),
+        Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size and texture match contents", false)
+            .tip("Major items use large chests. Small keys and key rings use light wood with silver trim, heart containers and pieces use red wood with gold and silver trim respectively, and Gold Skulltula Tokens use charcoal wood with gold trim. Boss keys use the original ornate design wherever they land. Eligible former boss-key chests follow their new contents."),
     );
     s.push(
         Setting::toggle(44, "skip_intro", "world", "Skip the opening cutscenes", true)
@@ -741,6 +741,10 @@ pub fn build() -> Schema {
             .opt("overworld", "Overworld Only", "Shuffle matched overworld Skulltulas.")
             .opt("pinned", "Confident matches", "Only the skulltulas whose remake actor is known for sure are shuffled.")
             .opt("matched", "Confident and pooled", "Also the pools of skulltulas that share the same logic, and the skulltulas that our hash research pairs with their spot. The skulltulas whose spot is still unsure only drop minor items such as rupees and hearts."),
+    );
+    s.push(
+        Setting::toggle(233, crate::dodongo_bombs::SETTING, "world", "Bag Bombs Open Dodongo’s Cavern", false)
+            .tip("A Bomb Bag bomb breaks the entrance boulder when it explodes. The Bomb Flower still works."),
     );
     s.push(
         Setting::toggle(228, crate::bomb_lift::SETTING, "world", "Bag Bombs Without Goron Bracelet", true)

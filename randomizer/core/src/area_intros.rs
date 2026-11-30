@@ -1,6 +1,6 @@
 pub const SETTING: &str = "skip_area_intros";
 pub const NUM: u16 = 149;
-pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing.";
+pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Arrival flows keep their quest steps and the affected areas still count as visited.";
 
 pub const PLAYED: &str = "HavePlayedEvent.";
 pub const VISIT: &str = "IsVisitLocation.";
@@ -33,9 +33,50 @@ pub const INTROS: [(&str, Option<&str>); 25] = [
     ("Goto_ZoraRiver", Some("ZoraRiver")),
 ];
 
+// Goggles' arrival-flow and standalone intro lists. See NOTICE.
+pub const ARRIVALS: [(&str, &[&str]); 3] = [
+    ("Dm_SY_BancChangeArrive", &[
+        "Dm_Deku_0000", "Dm_DeathMtTrail_0000", "Dm_Goron_0000",
+        "Dm_Zora_0000", "Dm_DesertColossus_0000", "Dm_HrlCastle_0005",
+        "Dm_DeathMtCrater_0000", "Goto_SacredForest", "Goto_IceCave",
+        "Goto_ShadowTemple", "Goto_GerudoTrainingGround",
+    ]),
+    ("Entry_LonLonRanch", &["Dm_LonLon_0010"]),
+    ("Defeat_Ganon", &["Dm_InsideGanonCastle_0003"]),
+];
+
+pub const STANDALONE: [&str; 4] = [
+    "Dm_DodongoCave_0000", "Goto_WaterTemple", "Dm_TimeTemple_0000", "Dm_TimeTemple_0065",
+];
+
+pub fn patched(scene: &str) -> bool {
+    STANDALONE.contains(&scene) || ARRIVALS.iter().any(|(_, scenes)| scenes.contains(&scene))
+}
+
+pub fn stage(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> crate::error::Res<()> {
+    let flags = crate::flags_build::load(rf)?;
+    let effects = |rf: &mut crate::romfs::Romfs, scene| {
+        crate::story_skip::area_intro_flags(rf, scene, |name| flags.by_hash(crate::flags::hash_name(name) as u64).is_some())
+    };
+    for (arrival, scenes) in ARRIVALS {
+        let changes = scenes.iter().map(|&scene| effects(rf, scene).map(|flags| (scene, flags))).collect::<crate::error::Res<Vec<_>>>()?;
+        crate::story_skip::stage_late(rf, late, work, arrival, |file| {
+            crate::story_skip::patch_area_arrival(file, arrival, &changes)
+        })?;
+    }
+    for scene in STANDALONE {
+        let flags = effects(rf, scene)?;
+        crate::story_skip::stage_late(rf, late, work, scene, |file| {
+            crate::story_skip::patch_standalone_intro(file, scene, &flags)
+        })?;
+    }
+    Ok(())
+}
+
 pub fn start_flags() -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for (scene, area) in INTROS {
+        if patched(scene) { continue; }
         out.push((format!("{PLAYED}{scene}"), true));
         if let Some(a) = area {
             let n: String = format!("{VISIT}{a}");
@@ -44,6 +85,7 @@ pub fn start_flags() -> Vec<(String, bool)> {
             }
         }
     }
+    out.push(("Npc_Kaepora_LakeHrl_Appeared_FromValley".to_string(), true));
     out
 }
 
@@ -61,15 +103,14 @@ mod tests {
         assert!(f.iter().all(|(_, v)| *v));
         let played: usize = f.iter().filter(|(n, _)| n.starts_with(PLAYED)).count();
         let seen: usize = f.iter().filter(|(n, _)| n.starts_with(VISIT)).count();
-        assert_eq!(played, INTROS.len());
-        assert_eq!(seen, 21);
-        assert_eq!(f.len(), 46);
+        assert_eq!(played, INTROS.iter().filter(|(scene, _)| !patched(scene)).count());
+        assert_eq!(f.len(), played + seen + 1);
         let mut names: Vec<&String> = f.iter().map(|(n, _)| n).collect();
         names.sort();
         names.dedup();
         assert_eq!(names.len(), f.len());
         assert!(f.contains(&("HavePlayedEvent.Dm_Kakariko_0000".to_string(), true)));
-        assert!(f.contains(&("IsVisitLocation.IceCavern".to_string(), true)));
+        assert!(!f.iter().any(|(name, _)| name == "HavePlayedEvent.Goto_IceCave"));
         assert!(f.contains(&("HavePlayedEvent.Goto_SpritTemple".to_string(), true)));
     }
 

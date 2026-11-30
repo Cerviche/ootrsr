@@ -76,6 +76,7 @@ pub struct Plan {
     pub remake: bool,
     pub chus: bool,
     pub bag_bombs_without_bracelet: bool,
+    pub dodongo_bag_bombs: bool,
     pub qol: crate::qol::Opts,
     pub treasure: bool,
     pub day_skulls: bool,
@@ -203,6 +204,9 @@ impl Plan {
         if !self.bag_bombs_without_bracelet {
             out.push((crate::bomb_lift::LOGIC, "true"));
         }
+        if self.dodongo_bag_bombs {
+            out.push((crate::dodongo_bombs::SETTING, "true"));
+        }
         if self.chus {
             out.push((crate::slice::bombchus::LOGIC_KEY, "true"));
         }
@@ -322,6 +326,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let skulls: crate::slice::skulls::Mode = crate::slice::skulls::mode(s, &mut bad);
     let remake: bool = chests != Mode::Off;
     let chus: bool = crate::slice::bombchus::mode(s, &mut bad);
+    let dodongo_bag_bombs = toggle(s, crate::dodongo_bombs::SETTING, &mut bad);
     let bag_bombs_without_bracelet = toggle(s, crate::bomb_lift::SETTING, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
@@ -493,7 +498,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, key_rings, rewards, hearts, world, freestanding_rupees, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bag_bombs_without_bracelet, qol, treasure, day_skulls, skull_house, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
+    Ok(Plan { own_strict, chests, keys, key_rings, rewards, hearts, world, freestanding_rupees, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bag_bombs_without_bracelet, dodongo_bag_bombs, qol, treasure, day_skulls, skull_house, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
 }
 
 #[cfg(test)]

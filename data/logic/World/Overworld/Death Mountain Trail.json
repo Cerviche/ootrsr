@@ -25,7 +25,7 @@
                 (logic_dmt_climb_hovers and can_use(Hover_Boots))",
             # The remake entrance needs a strength upgrade from a child (explosives alone do not open
             # it); an adult gets in without one.
-            "Dodongos Cavern Beginning": "Progressive_Strength_Upgrade or is_adult",
+            "Dodongos Cavern Beginning": "Progressive_Strength_Upgrade or is_adult or (dodongo_bag_bombs and Bombs)",
             "DMT Storms Grotto": "can_open_storm_grotto"
         }
     },

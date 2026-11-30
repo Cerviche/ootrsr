@@ -107,3 +107,11 @@ Instant Big Chests adapts the quickChest event-flow rewrite from Goggles of Trut
 (Apache-2.0, src/generator/faststart.zig at e759bcb94af4).
 That source credits OotrR by Mozencaz (MIT, Copyright (c) 2026 Mozencaz),
 src/oot_rando/patching/qol_patches.py.
+
+The area intro arrival and standalone scene lists and skip approach are
+adapted from Goggles of Truth (Apache-2.0, src/generator/gamedata.zig and
+src/generator/storyskip.zig at e759bcb94af4).
+
+The Dodongo’s Cavern entrance boulder patch adapts the actor inheritance
+approach from Goggles of Truth (Apache-2.0, src/generator/qol.zig at
+e759bcb94af4).

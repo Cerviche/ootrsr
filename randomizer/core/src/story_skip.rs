@@ -1701,6 +1701,73 @@ fn plays(f: &Flow, scene: &str) -> Vec<usize> {
 /// the scene that hands over the song becomes its played flag, the writes it made and the standard
 /// item get of each of `gives` (the extra checks of `also`, then the song). As with Saria's gift,
 /// nothing else plays: the trigger no longer stops the music on its way to the scene.
+/// Extract the persistent effects of a known arrival cutscene. Its caller still runs
+/// the quest changes surrounding the transition.
+pub fn area_intro_flags(rf: &mut Romfs, scene: &str, exists: impl Fn(&str) -> bool) -> Res<Vec<String>> {
+    let raw = rf.read_zs(&format!("Event/EventFlow/{scene}.bfevfl.zs"))?;
+    let file = Bf::parse(&raw)?;
+    let flow = file.flows.first().ok_or(Error::Format("area intro: no flow"))?;
+    let mut flags = vec![format!("HavePlayedEvent.{scene}")];
+    for (index, event) in flow.events.iter().enumerate() {
+        match action(flow, index).as_deref() {
+            Some("UISystemActor.EventTriggerOpenLocationUI") => {
+                if let Some(location) = text(event, "LocationName").and_then(|name| name.rsplit('/').next()).and_then(|name| name.split('.').next()).filter(|name| !name.is_empty()) {
+                    flags.push(format!("IsVisitLocation.{location}"));
+                }
+            }
+            Some("GameDataActor.EventTriggerSetGameDataBool") => {
+                if let (Some(name), Some(Val::Bool(value))) = (text(event, "GameDataName"), event.kind.params().and_then(|p| p.get("Value")))
+                    && value & 1 == 1
+                    && event.kind.params().and_then(|p| p.get("Index")).is_none_or(|index| index == &Val::Int(-1))
+                {
+                    flags.push(name.to_string());
+                } else {
+                    return Err(Error::Msg(format!("area intro {scene} has an unsupported flag write")));
+                }
+            }
+            Some(name) if name.starts_with("GameDataActor.") || name.starts_with("PouchSystemActor.") || name.starts_with("ChallengeSystemActor.")
+                || name == "EventSystemActor.EventTransition" || name.contains("BancChange") => {
+                return Err(Error::Msg(format!("area intro {scene} has an unsupported gameplay action {name}")));
+            }
+            _ => {}
+        }
+    }
+    flags.retain(|name| exists(name));
+    flags.sort();
+    flags.dedup();
+    Ok(flags)
+}
+
+pub fn patch_area_arrival(file: &mut Bf, name: &str, changes: &[(&str, Vec<String>)]) -> Res<()> {
+    let flow = flow_mut(file, name)?;
+    let transitions: Vec<(usize, &[String])> = changes.iter().flat_map(|(scene, flags)| {
+        plays(flow, scene).into_iter().map(move |index| (index, flags.as_slice()))
+    }).collect();
+    for (index, flags) in transitions {
+        let next = next_of(&flow.events[index].kind).ok_or(Error::Format("area intro transition has no successor"))?;
+        let fade = fade_in(flow)?;
+        let kinds = flags.iter().map(|flag| set_bool(flow, flag, true)).collect::<Res<Vec<_>>>()?;
+        let first = if kinds.is_empty() { next } else { chain(flow, &format!("OOTRSRIntro{index}_"), kinds, next)? };
+        let mut fade = fade;
+        set_next(&mut fade, first)?;
+        flow.events[index].kind = fade;
+    }
+    Ok(())
+}
+
+pub fn patch_standalone_intro(file: &mut Bf, scene: &str, flags: &[String]) -> Res<()> {
+    let flow = flow_mut(file, scene)?;
+    if flow.entries.is_empty() {
+        return Err(Error::Msg(format!("area intro {scene} has no entry")));
+    }
+    let mut kinds = flags.iter().map(|flag| set_bool(flow, flag, true)).collect::<Res<Vec<_>>>()?;
+    kinds.push(fade_in(flow)?);
+    let first = chain(flow, "OOTRSRIntro_", kinds, NONE)?;
+    flow.entries[0].main = first;
+    flow.entries[0].subs.clear();
+    Ok(())
+}
+
 pub fn patch_song_trigger(b: &mut Bf, t: &SongTrigger, writes: &[Write], gives: &[SceneGive]) -> Res<()> {
     let f: &mut Flow = flow_mut(b, t.flow)?;
     for scene in t.cut {

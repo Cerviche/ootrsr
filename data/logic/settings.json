@@ -1,5 +1,6 @@
 {
   "bag_bombs_require_bracelet": false,
+  "dodongo_bag_bombs": false,
   "adult_trade_shuffle": false,
   "adv_damage_boost": false,
   "adv_hovers_recoil": false,

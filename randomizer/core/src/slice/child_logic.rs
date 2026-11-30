@@ -201,6 +201,23 @@ pub(crate) mod tests {
         assert!(reach(&w, &d, &no_strength, "Death Mountain"));
     }
 
+    #[test]
+    fn dodongo_bag_bombs_respect_the_bracelet_setting() {
+        use crate::rules::Age;
+        let d = Data::load().unwrap();
+        let door = "Dodongos Cavern Beginning";
+        let no_strength = ["Progressive Strength Upgrade"];
+        let on = [("open_door_of_time", "open"), (crate::dodongo_bombs::SETTING, "true")];
+        let w = world_with(&d, &on).unwrap();
+        assert!(reach_as(&w, &d, &no_strength, door, Age::Child));
+        assert!(!reach_as(&w, &d, &["Progressive Strength Upgrade", "Bomb Bag"], door, Age::Child));
+
+        let mut bracelet = on.to_vec();
+        bracelet.push((crate::bomb_lift::LOGIC, "true"));
+        let w = world_with(&d, &bracelet).unwrap();
+        assert!(!reach_as(&w, &d, &no_strength, door, Age::Child));
+    }
+
     // The child's metal bridges want the Boomerang or the early torches' silver rupees, and no
     // explosives; the locked door side still wants them.
     #[test]

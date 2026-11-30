@@ -123,7 +123,11 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
         ops.extend(crate::start_state::kakariko(&skipped_items(d, seed, &crate::start_state::KAKARIKO_LOCATIONS)?));
     }
     if p.intro {
-        ops.extend(crate::start_state::first_visit());
+        let mut first_visit = crate::start_state::first_visit();
+        if p.area_intros {
+            first_visit.flags.retain(|(flag, _)| !flag.strip_prefix(crate::area_intros::PLAYED).is_some_and(crate::area_intros::patched));
+        }
+        ops.extend(first_visit);
     }
     // Always: the Kokiri intro, the first field owl and the clock gates.
     ops.extend(crate::open_world::zelda::new_game(!p.gates.zelda));
@@ -134,6 +138,12 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
         ops.extend(crate::story_skip::start());
     }
     ops.extend(crate::slice::dungeon_items::small_key_start_state(d, p)?);
+    if p.first_pickups {
+        ops.flags.extend(crate::first_pickups::start_flags());
+    }
+    if p.area_intros {
+        ops.flags.extend(crate::area_intros::start_flags());
+    }
     ops.extend(crate::key_log::start_ops());
     let seen: crate::start_state::Ops = crate::start_state::visits(&ops);
     ops.extend(seen);
@@ -666,6 +676,12 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
         return Err(E::Msg(format!("build: {} is edited twice in the late files, and the later edit would drop the earlier one", o.path)));
     }
+    if p.area_intros {
+        crate::area_intros::stage(&mut rf, &mut late, &work)?;
+    }
+    if p.dodongo_bag_bombs {
+        crate::dodongo_bombs::stage(&mut rf, &work, &mut late)?;
+    }
     for o in late {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -801,6 +817,21 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
+    let mut styled = 0;
+    if p.chest_sizes {
+        let (outputs, count) = crate::chest_style::stage(&mut rf, &work, &d, seed, &sizes)?;
+        styled = count;
+        if !outputs.is_empty() && rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        for output in outputs {
+            if let Some(table) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, table, &output)?;
+            }
+            pk.write_romfs(&output.path, &output.z)?;
+            extra += 1;
+        }
+    }
     crate::flow_extra::entries::check(&mut rf, &pk.work.join("romfs"))?;
     let loads: Option<(crate::staging::Out, crate::flow_extra::analyzed::Added)> = crate::flow_extra::analyzed::worked(&mut rf, &pk.work.join("romfs"))?;
     if let Some((o, _)) = &loads {
@@ -849,6 +880,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));
+        notes.push(format!("{styled} chest placements received a reward-specific appearance."));
     }
     if p.world.on() && !seed.placements.keys().any(|k| pu::listed(&d, k)) {
         notes.retain(|n| !pu::is_note(n));

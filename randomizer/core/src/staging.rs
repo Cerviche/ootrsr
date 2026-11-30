@@ -76,7 +76,7 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         n += 1;
     }
     if o.old == 0 && t.get(&o.path).is_none() {
-        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).and_then(|p| t.get(&p).map(|s| (p, s)));
+        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).or_else(|| crate::chest_style::size_peer(&o.path)).and_then(|p| t.get(&p).map(|s| (p, s)));
         let size: u64 = match peer {
             Some((p, s)) => s as u64 + rsizetable::align(o.new as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)),
             None => rsizetable::align(o.new as u64) + rsizetable::align(MARGIN as u64),
@@ -87,6 +87,9 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
     if o.path.ends_with(".pack.zs") {
         let new: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
         if !rf.has(&o.path)? {
+            if let Some(peer) = crate::chest_style::size_peer(&o.path) {
+                return Ok(n + crate::chest_style::size_pack_entries(t, &o.path, &peer, &new)?);
+            }
             let peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
             for e in &new {
                 if t.get(&e.name).is_none() {

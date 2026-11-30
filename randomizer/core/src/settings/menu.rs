@@ -785,7 +785,7 @@ pub const MENU: &[Page] = &[
             sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "anju_cucco_target", "big_poe_target", "skulls_by_day", "free_scarecrow"]),
             sec("Dungeons", &["deku_bridge_safe", "skip_tower_escape"]),
             sec("Travel", &["owl_warps"]),
-            sec("Puzzles", &["faster_blocks", crate::bomb_lift::SETTING]),
+            sec("Puzzles", &["faster_blocks", crate::bomb_lift::SETTING, crate::dodongo_bombs::SETTING]),
         ],
     },
     Page {
