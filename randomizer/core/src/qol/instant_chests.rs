@@ -131,6 +131,9 @@ fn patch(raw: &[u8]) -> Res<Vec<u8>> {
         .iter()
         .enumerate()
         .filter_map(|(index, event)| {
+            if event.name.starts_with(crate::qol::chest_anim::RING_PREFIX) {
+                return None;
+            }
             let name = event.kind.params()?.get("ASName")?;
             (action_name(f, &event.kind) == Some("EventPlayAS")
                 && matches!(name, Val::Str(s) if s == "FrontOpen" || s == "FrontOpen_Adult"))
