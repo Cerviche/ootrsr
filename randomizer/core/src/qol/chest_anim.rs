@@ -174,9 +174,14 @@ fn clone_success(f: &mut Flow, prefix: &str, resize: bool) -> Res<usize> {
     f.events.extend(add);
     let get = |x: u16| -> u16 { m.get(&x).copied().unwrap_or(NONE) };
     for e in entries {
+        let subs = e.subs.iter().map(|x| get(*x)).filter(|&index| {
+            resize || f.events.get(index as usize).is_some_and(|event| {
+                matches!(event.kind, Kind::Sub { .. } | Kind::SubSwitch { .. })
+            })
+        }).collect();
         f.entries.push(Entry {
             name: format!("{prefix}{}", e.name),
-            subs: e.subs.iter().map(|x| get(*x)).collect(),
+            subs,
             vars: e.vars.clone(),
             main: get(e.main),
             pad: e.pad,
