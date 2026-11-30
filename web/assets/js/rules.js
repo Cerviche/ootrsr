@@ -91,9 +91,28 @@ export function changed(schema, vals) {
   return schema.settings.filter((s) => !same(now[s.id], base[s.id]));
 }
 
+export function migrate_time_savers(raw) {
+  const vals = { ...raw };
+  for (const [id, previous, vanilla] of [
+    ["anju_cucco_target", "anju_one_cucco", 7],
+    ["big_poe_target", "big_poe_one", 5],
+  ]) {
+    if (vals[id] === 0 || (vals[previous] === true && (vals[id] === undefined || vals[id] === vanilla))) {
+      vals[id] = vals[previous] === true ? 1 : vanilla;
+    }
+    if (previous in vals) vals[previous] = false;
+  }
+  if (vals.instant_chests === true) {
+    vals.faster_chests = true;
+    vals.instant_chests = false;
+  }
+  return vals;
+}
+
 export function sanitize(schema, raw) {
   const out = defaults(schema);
   if (!raw || typeof raw !== "object") return out;
+  raw = migrate_time_savers(raw);
   for (const s of schema.settings) {
     if (s.legacy || !(s.id in raw)) continue;
     const v = raw[s.id];

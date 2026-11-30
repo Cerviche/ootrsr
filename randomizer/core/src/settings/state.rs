@@ -50,6 +50,24 @@ impl Schema {
 
     pub fn normalize(&self, v: &mut Vals) {
         crate::door_gate::legacy(v, true);
+        for (id, legacy, original) in [
+            (crate::qol::ANJU_COUNT, crate::qol::ANJU, 7),
+            (crate::qol::POE_COUNT, crate::qol::POE, 5),
+        ] {
+            if self.get(id).is_none() {
+                continue;
+            }
+            let old_enabled = v.get(legacy) == Some(&Value::Bool(true));
+            let current = v.get(id);
+            if current.is_none() || current == Some(&Value::Int(0)) || (old_enabled && current == Some(&Value::Int(original))) {
+                v.insert(id.to_string(), Value::Int(if old_enabled { 1 } else { original }));
+            }
+            v.insert(legacy.to_string(), Value::Bool(false));
+        }
+        if v.get(crate::qol::instant_chests::SETTING) == Some(&Value::Bool(true)) {
+            v.insert(crate::qol::chest_anim::SETTING.to_string(), Value::Bool(true));
+            v.insert(crate::qol::instant_chests::SETTING.to_string(), Value::Bool(false));
+        }
         v.retain(|k, _| self.get(k).is_some());
         for s in self.settings.iter().filter(|s| s.legacy) {
             v.insert(s.id.clone(), s.default.clone());
@@ -97,7 +115,9 @@ impl Schema {
                 None => warn.push(format!("unknown setting {k} ignored")),
                 Some(s) => {
                     let val: Value = Value::from_json(x).map_err(|e| Error::Msg(format!("setting {k}: {e}")))?;
-                    s.check(&val)?;
+                    if !(matches!(k.as_str(), crate::qol::ANJU_COUNT | crate::qol::POE_COUNT) && val == Value::Int(0)) {
+                        s.check(&val)?;
+                    }
                     v.insert(k.clone(), val);
                 }
             }

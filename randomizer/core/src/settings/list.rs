@@ -461,7 +461,7 @@ pub fn build() -> Schema {
     let mut rings = Setting::multi(232, crate::slice::key_rings::SETTING, "keys", "Key Ring Dungeons")
         .when_not("shuffle_smallkeys", "vanilla")
         .when_not("shuffle_smallkeys", "startwith")
-        .tip("Combine each selected dungeon's shuffled small keys into one reward. Key rings are placed in ordinary chests.");
+        .tip("Check a dungeon to enable its key ring. Clear all selections to turn key rings off. Requires dungeon chest shuffle and a shuffled Small Key mode.");
     for ring in &crate::slice::key_rings::RINGS {
         rings = rings.opt(ring.folder, ring.dungeon, "Combine this dungeon's shuffled keys.");
     }
@@ -700,8 +700,8 @@ pub fn build() -> Schema {
             .tip("Skip the big-chest camera and opening performance while retaining the item display and reward."),
     );
     s.push(
-        Setting::toggle(42, "faster_chests", "world", "Faster item pickups", false)
-            .tip("Shortens the waiting time in chest openings and item pickup scenes, and big chests open with the short small chest animation instead of the long big chest cutscene, like the OoTR option Fast Chest Cutscenes. The text, the item and the dungeon map, compass and boss key credit are the same."),
+        Setting::toggle(42, "faster_chests", "world", "Faster pickups and chests", false)
+            .tip("Shortens item pickup waits and skips the big-chest opening cutscene while keeping the item display and reward."),
     );
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
@@ -757,10 +757,10 @@ pub fn build() -> Schema {
             .opt("story", "Opening and credits", "The opening movie and the first credits movie can be skipped. The six title screen demos stay locked.")
             .opt("all", "All locks, fewer talks", "Also unlocks the six title screen demos, which the skip button may then skip. Cuts the first bean sale's planting talk, the Kokiri Shop shield lesson on a new game, and the speeches after the Silver Scale, Weird Egg, Pocket Egg and milk gifts."),
     );
-    s.push(Setting::number(226, crate::qol::ANJU_COUNT, "world", "Anju Cucco Count", 0, 0, 7)
-        .tip("Cuccos to return. Zero uses the original one-cucco setting."));
-    s.push(Setting::number(227, crate::qol::POE_COUNT, "world", "Big Poe Target Count", 0, 0, 5)
-        .tip("Big Poes for the first reward. Zero uses the original one-Poe setting."));
+    s.push(Setting::number(226, crate::qol::ANJU_COUNT, "world", "Anju Cucco Count", 7, 1, 7)
+        .tip("Cuccos to return for Anju’s reward. The vanilla count is seven."));
+    s.push(Setting::number(227, crate::qol::POE_COUNT, "world", "Big Poe Target Count", 5, 1, 5)
+        .tip("Big Poes for the first Ghost Shop reward. The vanilla count is five. The later reward still requires ten."));
     s.push(
         Setting::toggle(71, crate::qol::ANJU, "world", "Anju needs one cucco", false)
             .tip("Anju in Kakariko Village counts the cucco game as won when one cucco is in the pen instead of seven. The Bottle reward is the same. The logic needs one cucco too."),

@@ -93,14 +93,6 @@ const STARTING_AGE: View = View {
     opts: &[yes("Child", "child"), broken("Adult", "adult"), broken("Random", "random")],
 };
 
-const BIG_POE: View = View {
-    id: "big_poe_one",
-    label: "Big Poe Target Count",
-    tip: "The Poe collector will give a reward for turning in this many Big Poes.",
-    kind: Kind::Steps(1, 5),
-    opts: &[yes("1", "true"), yes("5", "false")],
-};
-
 const PLANT_BEANS: View = View {
     id: "plant_beans",
     label: "Skip Planting Beans",
@@ -343,7 +335,7 @@ pub const WARNINGS: &[(&str, &str)] = &[("experimental", UNSTABLE), ("difficulty
 
 pub const UNSTABLE: &str = "These settings have known unexpected behavior that could lead to many seeds being unbeatable and other minor bugs.";
 
-pub const HIDDEN: &[&str] = &[];
+pub const HIDDEN: &[&str] = &[crate::qol::ANJU, crate::qol::instant_chests::SETTING];
 
 const LOGIC: PortSection = port(
                 "Logic",
@@ -466,15 +458,6 @@ const DUNGEONS_TAB: &[PortSection] = &[
                         "Shuffles 8 boss souls (one for each blue warp dungeon). A boss will not appear until you collect its respective soul.",
                     ),
                 ],
-            ),
-            port(
-                "Keyrings",
-                &[gray_pick(
-                    "Keyrings",
-                    &["Off", "Random", "Count", "Selection"],
-                    0,
-                    "Keyrings will replace all small keys from a particular dungeon with a single keyring that awards all keys for its associated dungeon.\n\nOff - No dungeons will have their keys replaced with keyrings.\n\nRandom - A random amount of dungeons will have their keys replaced with keyrings.\n\nCount - A specified amount of randomly selected dungeons will have their keys replaced with keyrings.\n\nSelection - Hand select which dungeons will have their keys replaced with keyrings\n(can also be left as random, in which case each one will have a 50% chance of being a keyring).\n\nSelecting keyring for dungeons will have no effect if Small Keys are set to Start With or Vanilla.\n\nThe maximum amount of Keyrings that can be selected by Random or Count is 8, plus one if Gerudo Fortress Carpenters is set to Normal and Gerudo Fortress Keys is set to anything other than Vanilla, plus one if Shuffle Chest Minigame is on.",
-                )],
             ),
         ];
 
@@ -695,7 +678,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&COWS),
             Entry::Plain("shuffle_frog_songs"),
             Entry::Plain("shuffle_frog_bug_heart"),
-            Entry::View(&BIG_POE),
+            Entry::Hidden(crate::qol::POE),
         ],
     ),
 ];

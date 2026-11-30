@@ -1,4 +1,4 @@
-import { defaults, sanitize } from "./rules.js";
+import { defaults, migrate_time_savers, sanitize } from "./rules.js";
 
 const KEY = "ootrsr.alpha1";
 const RKEY = "ootrsr.alpha1.result";
@@ -97,10 +97,11 @@ export function load_settings_file(file) {
   if (file?.format !== "ootrsr-settings" || file.version !== 1 || !file.vals || typeof file.vals !== "object" || Array.isArray(file.vals)) {
     throw new Error("Choose a supported randomiser settings file.");
   }
-  const vals = sanitize(state.schema, file.vals);
+  const imported = migrate_time_savers(file.vals);
+  const vals = sanitize(state.schema, imported);
   for (const setting of state.schema.settings) {
-    if (setting.legacy || !Object.hasOwn(file.vals, setting.id)) continue;
-    if (JSON.stringify(vals[setting.id]) !== JSON.stringify(file.vals[setting.id])) {
+    if (setting.legacy || !Object.hasOwn(imported, setting.id)) continue;
+    if (JSON.stringify(vals[setting.id]) !== JSON.stringify(imported[setting.id])) {
       throw new Error(`Invalid saved value for ${setting.id}.`);
     }
   }

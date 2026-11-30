@@ -79,11 +79,11 @@ impl Opts {
     }
 
     fn anju_target(&self) -> u8 {
-        if self.anju_count > 0 { self.anju_count } else if self.anju { 1 } else { 7 }
+        if self.anju && matches!(self.anju_count, 0 | 7) { 1 } else if self.anju_count > 0 { self.anju_count } else { 7 }
     }
 
     fn poe_target(&self) -> u8 {
-        if self.poe_count > 0 { self.poe_count } else if self.poe { 1 } else { 5 }
+        if self.poe && matches!(self.poe_count, 0 | 5) { 1 } else if self.poe_count > 0 { self.poe_count } else { 5 }
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -131,6 +131,9 @@ impl Opts {
             bunny::Mode::Off => {}
             bunny::Mode::Speed => out.push(bunny::NOTE_SPEED.to_string()),
             bunny::Mode::Jump => out.push(bunny::NOTE_JUMP.to_string()),
+        }
+        if self.instant_chests {
+            out.push("Big chests skip their opening cutscene.".to_string());
         }
         if self.big_chests {
             out.push(chest_anim::NOTE.to_string());
@@ -198,8 +201,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let anju: bool = flag(ANJU);
     let poe: bool = flag(POE);
-    let instant_chests = flag(instant_chests::SETTING);
-    let big_chests: bool = flag(chest_anim::SETTING) && !instant_chests;
+    let instant_chests = flag(instant_chests::SETTING) || flag(chest_anim::SETTING);
+    let big_chests = false;
     let blocks: bool = flag(blocks::SETTING);
     let owls: bool = flag(owl::SETTING);
     let suns_skulls: bool = flag(night_skulls::SUNS);
@@ -238,7 +241,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         }
     };
     let mut count = |id, max| match s.int(id) {
-        Ok(value) => value.clamp(0, max) as u8,
+        Ok(value) => if value == max { 0 } else { value.clamp(0, max) as u8 },
         Err(error) => {
             bad.push(error.to_string());
             0
@@ -422,15 +425,15 @@ mod tests {
     }
 
     #[test]
-    fn faster_pickups_give_big_chests_the_small_animation() {
+    fn faster_pickups_enable_instant_big_chests() {
         let mut s: Settings = quiet();
         let mut bad: Vec<String> = Vec::new();
-        assert!(!read(&s, &mut bad).big_chests);
+        assert!(!read(&s, &mut bad).instant_chests);
         s.set(chest_anim::SETTING, Value::Bool(true)).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty());
-        assert!(o.big_chests && o.any());
-        assert_eq!(o.notes()[0], chest_anim::NOTE);
+        assert!(o.instant_chests && o.any());
+        assert_eq!(o.notes()[0], "Big chests skip their opening cutscene.");
         assert_eq!(o.notes().len(), 1 + ALWAYS_NOTES);
     }
 
