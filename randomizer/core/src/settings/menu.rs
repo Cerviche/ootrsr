@@ -794,7 +794,7 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"])],
     },
-    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", "misc_hints", "scrub_hint_text"])] },
+    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", crate::pot_slice::styles::SETTING, "misc_hints", "scrub_hint_text"])] },
     Page {
         id: "difficulty",
         label: "Difficulty",

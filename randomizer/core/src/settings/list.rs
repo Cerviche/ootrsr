@@ -712,6 +712,10 @@ pub fn build() -> Schema {
             .tip("The owls on the Death Mountain Trail and at Lake Hylia stay all game and offer their flights every time, and a new owl in Kakariko Village flies you to Kokiri Forest. Child Link only."),
     );
     s.push(
+        Setting::toggle(234, crate::pot_slice::styles::SETTING, "world", "Pot and crate textures match contents", false)
+            .tip("Shuffled pots and crates use reward-specific finishes for keys, key rings, hearts, Skulltula Tokens, boss keys and major items. Fragments use the same finish. Junk and refills keep their original appearance."),
+    );
+    s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size and texture match contents", false)
             .tip("Major items use large chests. Small keys and key rings use light wood with silver trim, heart containers and pieces use red wood with gold and silver trim respectively, and Gold Skulltula Tokens use charcoal wood with gold trim. Boss keys use the original ornate design wherever they land. Eligible former boss-key chests follow their new contents."),
     );

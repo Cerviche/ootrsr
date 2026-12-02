@@ -832,6 +832,23 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             extra += 1;
         }
     }
+    let mut styled_breakables = 0;
+    if p.breakable_styles {
+        let staged = crate::pot_slice::styles::stage(&mut rf, &work, &d, &pot_ts, &size_ctx)?;
+        styled_breakables = staged.count;
+        if !staged.outputs.is_empty() {
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(table) = rst.as_mut() {
+                grown += staged.grow(&mut rf, table)?;
+            }
+            for output in staged.outputs {
+                pk.write_romfs(&output.path, &output.z)?;
+                extra += 1;
+            }
+        }
+    }
     crate::flow_extra::entries::check(&mut rf, &pk.work.join("romfs"))?;
     let loads: Option<(crate::staging::Out, crate::flow_extra::analyzed::Added)> = crate::flow_extra::analyzed::worked(&mut rf, &pk.work.join("romfs"))?;
     if let Some((o, _)) = &loads {
@@ -877,6 +894,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
+    }
+    if p.breakable_styles {
+        notes.push(format!("{styled_breakables} pot and crate placements received a reward-specific finish."));
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));
